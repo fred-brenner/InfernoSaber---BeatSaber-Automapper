@@ -1042,6 +1042,16 @@ def test_weight_cross_axis_single_partner_rules():
         np.testing.assert_array_equal(_weight_cross_axis(probabilities, partner, .5), probabilities)
 
 
+def test_arrow_coupling_disabled_master_skips_validation(monkeypatch):
+    """A disabled feature must not reject settings it never uses."""
+    from map_creation.v2_pipeline import _arrow_coupling
+    monkeypatch.setattr(config, "v2_playability_enabled", False)
+    monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", -1., raising=False)
+    monkeypatch.setattr(config, "v2_arrow_pair_window_seconds", -1., raising=False)
+    weight, window = _arrow_coupling()
+    assert weight == 1. and window == .25
+
+
 def test_arrow_coupling_weight_one_keeps_existing_path(monkeypatch):
     import map_creation.v2_pipeline as pipeline
     monkeypatch.setattr(config, "v2_playability_enabled", True)

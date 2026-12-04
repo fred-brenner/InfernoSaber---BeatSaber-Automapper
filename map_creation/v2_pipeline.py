@@ -145,6 +145,9 @@ _CROSS_AXIS_MASK = np.asarray([[_cross_axis(i, j) for j in range(9)] for i in ra
 
 def _arrow_coupling():
     """Validated left/right cut-axis coupling settings."""
+    if not config.v2_playability_enabled:
+        # Weight one never enters the coupled path, so the window is unread.
+        return 1., .25
     weight = getattr(config, "v2_arrow_cross_axis_weight", 1.)
     if (isinstance(weight, (bool, np.bool_)) or not isinstance(weight, Real)
             or not np.isfinite(weight) or not 0 < weight <= 1):
@@ -153,7 +156,7 @@ def _arrow_coupling():
     if (isinstance(window, (bool, np.bool_)) or not isinstance(window, Real)
             or not np.isfinite(window) or window < 0):
         raise ValueError("v2_arrow_pair_window_seconds must be a finite nonnegative numeric value")
-    return (1. if not config.v2_playability_enabled else float(weight)), float(window)
+    return float(weight), float(window)
 
 
 def _weight_cross_axis(probabilities, partner, weight):
