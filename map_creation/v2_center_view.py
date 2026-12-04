@@ -81,10 +81,8 @@ def enforce_center_view(notes, index):
         if note["id"] in dropped or not is_center(note) or not has_follower(note["time"], times, gap):
             continue
         stats["checked"] += 1
-        window = sorted((item for item in notes
-                         if item["hand"] == note["hand"]
-                         and item["id"] not in dropped and item["id"] not in index._dropped
-                         and abs(float(item["time"]) - float(note["time"])) <= 1.0),
+        window = sorted((item for item in index.nearby(note, window=max(1., eps, fast))
+                         if item["hand"] == note["hand"] and item["id"] not in index._dropped),
                         key=lambda item: (item["time"], item["id"]))
         before_flow, before_counter = flow_sets(window)
         out = note["x"] - 1 if note["hand"] == 0 else note["x"] + 1

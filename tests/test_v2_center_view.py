@@ -13,6 +13,7 @@ def forward_defaults(monkeypatch):
     for key, value in {"min_time_diff": .02, "v2_cleanup_swing_window": .15,
                        "v2_cleanup_same_dir_gap": .1, "v2_fast_gap_seconds": .2,
                        "v2_fast_counter_direction": "recut",
+                       "v2_cleanup_same_dir_recut": .5,
                        "v2_hard_direction_policy": "repair",
                        "v2_flow_min_turn_steps": 3, "v2_diagonal_max_fraction": 1.,
                        "max_speed": 20., "reaction_time": 1.15,
@@ -155,14 +156,34 @@ def test_guard_center_double_moves_both_without_collision():
     assert stats["moved"] == 2 and stats["dropped"] == 0
 
 
-def test_guard_center_dot_keeps_following_dots_legal():
+def test_guard_center_dot_keeps_following_arrow_legal():
     from map_creation.v2_forward_directions import audit_directions
-    notes = [_note(0, 1., 0, 1, 1, 8), _note(1, 1.15, 0, 1, 0, 8),
-             _note(2, 1.3, 0, 0, 0, 8)]
+    notes = [_note(0, .74, 0, 0, 0, 0), _note(1, 1., 0, 1, 1, 8),
+             _note(2, 1.3, 0, 0, 0, 2)]
+    assert audit_directions([notes[0], dict(notes[1], x=0), notes[2]])["flow"] == [2]
     stats, _ = _enforce(notes)
     assert stats["moved"] == 1
-    findings = audit_directions(notes)
-    assert findings["flow"] == [] and findings["fast_counter"] == []
+    assert (notes[1]["x"], notes[1]["y"]) == (1, 0)
+    assert audit_directions(notes) == {"flow": [], "fast_counter": []}
+
+
+def test_forward_repairs_flow_across_a_center_drop(monkeypatch):
+    import random
+    from map_creation.v2_forward_directions import audit_directions, audit_overlaps
+    from map_creation.v2_forward_postprocessing import repair_notes
+
+    monkeypatch.setattr(config, "v2_pattern_flow", True)
+    notes = [_note(0, .46, 0, 0, 1, 1), _note(1, 1.4, 0, 2, 1, 0),
+             _note(3, 1.7, 1, 3, 2, 8), _note(2, 1.85, 0, 0, 0, 1)]
+    assert audit_directions(notes) == {"flow": [], "fast_counter": []}
+    report = repair_notes(notes, rng=random.Random(0))
+    assert report["center_view"]["dropped"] == 1
+    assert [(note["id"], note["time"], note["hand"]) for note in notes] == [
+        (0, .46, 0), (3, 1.7, 1), (2, 1.85, 0)]
+    assert audit_directions(notes) == {"flow": [], "fast_counter": []}
+    assert audit_overlaps(notes) == {"overlap": []}
+    times = onset_times(notes)
+    assert not any(is_center(note) and has_follower(note["time"], times, .4) for note in notes)
 
 
 def test_guard_never_creates_forbidden_or_flow_findings():

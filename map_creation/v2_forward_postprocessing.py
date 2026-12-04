@@ -435,7 +435,19 @@ def repair_notes(notes, *, rng=None, cap=None, logger=None):
             report["center"] = clear_center_view(notes, rng=rng, index=index)
             report["hard_overlap"] = enforce_overlaps(notes, index)
             report["hard_direction"] = enforce_directions(notes, index)
-        from map_creation.v2_center_view import enforce_center_view
-        report["center_view"] = enforce_center_view(notes, index)
+        from map_creation import v2_center_view as center_view
+        center = report["center_view"] = center_view.enforce_center_view(notes, index)
+        if center["moved"] or center["dropped"]:
+            # Removing a center note can connect two swings that used to alternate.
+            # Keep the visibility rule active while reconciling that new adjacency.
+            if center["dropped"]:
+                center["overlap_recovery"] = enforce_overlaps(notes, index)
+            times, gap = center_view.onset_times(notes), center_view.gap_seconds()
+
+            def can_place(note):
+                return not (center_view.is_center(note)
+                            and center_view.has_follower(note["time"], times, gap))
+
+            center["direction_recovery"] = enforce_directions(notes, index, can_place=can_place)
     report["seconds"] = clock.monotonic() - start
     return report

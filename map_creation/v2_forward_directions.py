@@ -312,8 +312,10 @@ def _arrow_order(note, pred):
     return arrows
 
 
-def enforce_directions(notes, index):
+def enforce_directions(notes, index, *, can_place=None):
     """Chronologically repair every enabled flow/fast-counter violation.
+
+    ``can_place`` can reject any proposal before local collision checks.
 
     ``_detect`` flags the violations once over per-hand arrays; only those
     notes enter the worklist — clean notes are never touched in Python.
@@ -488,6 +490,8 @@ def enforce_directions(notes, index):
                             and not _prepared_exempt(trial, pred)):
                         continue
                     if reach_on and forbidden_cut(trial):
+                        continue
+                    if can_place is not None and not can_place(trial):
                         continue
                     if _overlap_conflicts(index, trial, dropped | getattr(index, "_dropped", frozenset()),
                                           same_hand, cross):
