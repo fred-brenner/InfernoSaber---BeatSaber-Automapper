@@ -428,3 +428,14 @@ def test_reach_only_mode_preserves_forbidden_and_tails(monkeypatch):
     s = slow_state(x=0, y=1, direction=0)
     apply_note_emphasis(s, song(), rng=Draws([.55]))
     assert len(added(s)) == 1
+
+
+def test_forward_emphasis_rejects_center_stack_with_follower(monkeypatch):
+    from map_creation.v2_forward_expansion import apply_note_emphasis as forward_emphasis
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_center_view_gap_seconds", .4, raising=False)
+    s = slow_state(x=1, y=0, direction=0,
+                   extra_groups=((5.2, [(1, 3, 0, 1)]),))
+    out = forward_emphasis(s, song(), rng=Draws([.95]))
+    assert out["rejected"]["center_view"] >= 1
+    assert not added(s)

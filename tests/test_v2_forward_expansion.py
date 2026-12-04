@@ -649,3 +649,24 @@ def test_forward_emphasis_allows_inner_middle_slow_copy(monkeypatch):
     state = {"notes": notes, "chains": []}
     out = apply_note_emphasis(state, None, rng=_ScriptedDraws(.95))
     assert out["applied"] and out["added_notes"] == 2 and out["triples"] == 1
+
+
+@pytest.mark.parametrize("pattern", [False, True])
+def test_validate_expansions_rejects_delayed_copy_after_center_anchor(monkeypatch, pattern):
+    from map_creation.v2_forward_expansion import validate_expansions
+    monkeypatch.setattr(config, "v2_pattern_flow", pattern)
+    monkeypatch.setattr(config, "v2_center_view_gap_seconds", .4, raising=False)
+    state = {"notes": [_retained(0, 1., 0, 1, 1, 8),
+                       _note(1, 1.05, 0, 0, 0, 8, kind="copy", anchor_id=0)],
+             "chains": []}
+    out = validate_expansions(state, None)
+    assert [note["id"] for note in state["notes"]] == [0]
+    assert out["rejected_copies"] == 1
+    assert out["center_view_skipped"] == 1
+    state = {"notes": [_retained(0, 1., 0, 1, 1, 8),
+                       _note(1, 1.5, 0, 0, 0, 8, kind="copy", anchor_id=0)],
+             "chains": []}
+    out = validate_expansions(state, None)
+    assert [note["id"] for note in state["notes"]] == [0, 1]
+    assert out["rejected_copies"] == 0
+    assert out["center_view_skipped"] == 0

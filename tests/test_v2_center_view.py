@@ -194,3 +194,32 @@ def test_guard_disabled_when_gap_zero(monkeypatch):
     stats, _ = _enforce(notes)
     assert notes == before
     assert stats == {"checked": 0, "moved": 0, "dropped": 0, "dropped_notes": []}
+
+
+def test_blocks_view_rejects_center_addition_with_other_hand_follower():
+    from map_creation.v2_center_view import blocks_view
+    existing = [_note(0, 1.2, 1, 3, 0, 1)]
+    proposed = [_note(1, 1., 0, 1, 1, 1, kind="copy", anchor_id=0)]
+    assert blocks_view(existing, proposed)
+
+
+def test_blocks_view_rejects_addition_following_terminal_center_note():
+    from map_creation.v2_center_view import blocks_view
+    existing = [_note(0, 1., 0, 1, 1, 1)]
+    proposed = [_note(1, 1.05, 0, 0, 0, 1, kind="copy", anchor_id=0)]
+    assert blocks_view(existing, proposed)
+
+
+def test_blocks_view_accepts_same_onset_copy_without_follower():
+    from map_creation.v2_center_view import blocks_view
+    existing = [_note(0, 1., 0, 1, 1, 1)]
+    proposed = [_note(1, 1., 0, 0, 0, 1, kind="copy", anchor_id=0)]
+    assert not blocks_view(existing, proposed)
+
+
+def test_blocks_view_ignores_chain_samples_and_far_notes():
+    from map_creation.v2_center_view import blocks_view
+    existing = [_note(0, 1.2, 1, 3, 0, 1, kind="chain_sample"),
+                _note(1, 2., 1, 3, 0, 1)]
+    proposed = [_note(2, 1., 0, 1, 1, 1, kind="copy", anchor_id=0)]
+    assert not blocks_view(existing, proposed)

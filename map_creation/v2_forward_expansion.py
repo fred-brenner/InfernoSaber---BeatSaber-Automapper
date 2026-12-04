@@ -55,6 +55,8 @@ def validate_expansions(state, song, logger=None):
     chains = list(state.get("chains", []))
     batch = [note for note in notes
              if note.get("kind") == "copy" and note["id"] not in guard["accepted_ids"]]
+    batch_ids = {note["id"] for note in batch}
+    existing = [note for note in notes if note["id"] not in batch_ids]
     new_chains = [chain for chain in chains
                   if chain["id"] not in guard["accepted_chains"]]
     samples = [sample for chain in new_chains for sample in _chain_samples(chain)]
@@ -69,6 +71,8 @@ def validate_expansions(state, song, logger=None):
     pattern = flow.enabled()
     center_chain = (pattern
                     and any(flow._center_crossing(chain) for chain in new_chains))
+    from map_creation.v2_center_view import blocks_view
+    center_blocked = blocks_view(existing, batch)
     flow_skipped = 0
     if pattern and batch:
         # Copies sit in ``notes`` already; the merged context makes each
@@ -76,7 +80,7 @@ def validate_expansions(state, song, logger=None):
         context = flow.FlowContext(notes)
         flow_skipped = sum(not flow.accepts_added(context, note)
                            for note in batch)
-    clear = (anchored and not banned and not center_chain and not flow_skipped
+    clear = (anchored and not banned and not center_chain and not flow_skipped and not center_blocked
              and guard["index"].accepts_many([*batch, *samples])
              and guard["direction"].check(batch) is None)
     if not clear:
@@ -86,7 +90,8 @@ def validate_expansions(state, song, logger=None):
         state["chains"] = [chain for chain in chains if chain["id"] not in drop_chains]
         return {"rejected_copies": len(batch),
                 "rejected_chains": len(new_chains),
-                "flow_skipped": flow_skipped}
+                "flow_skipped": flow_skipped,
+                "center_view_skipped": int(center_blocked)}
     if batch:
         guard["index"].add_many(batch)
         guard["direction"].add_many(batch)
@@ -96,7 +101,8 @@ def validate_expansions(state, song, logger=None):
     if samples:
         guard["index"].add_many(samples)
     return {"rejected_copies": 0, "rejected_chains": 0,
-            "flow_skipped": flow_skipped}
+            "flow_skipped": flow_skipped,
+            "center_view_skipped": int(center_blocked)}
 
 
 def drop_guard(state):
@@ -168,6 +174,9 @@ class _ForwardGate:
                      or getattr(config, "v2_playability_reach", False))
                 and any(_forbidden(note) for note in proposed)):
             return "forbidden_cut"
+        from map_creation.v2_center_view import blocks_view
+        if blocks_view(self.notes, proposed):
+            return "center_view"
         from map_creation import v2_forward_flow as flow
         pattern = flow.enabled()
         threshold = float(getattr(config, "v2_fast_gap_seconds", .2) or 0.)

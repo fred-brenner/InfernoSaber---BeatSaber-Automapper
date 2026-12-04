@@ -119,3 +119,27 @@ def enforce_center_view(notes, index):
                 stats["dropped_notes"].append({key: note[key] for key in ("id", "time", "hand", "x", "y", "d")})
     notes[:] = [note for note in notes if note["id"] not in dropped]
     return stats
+
+
+def blocks_view(existing, proposed):
+    """Whether proposed additions create a center-note/follower pair."""
+    gap = gap_seconds()
+    proposed = list(proposed)
+    if gap <= 0 or not proposed:
+        return False
+    eps = float(config.min_time_diff)
+    proposed_times = [float(note["time"]) for note in proposed]
+    low = min(proposed_times) - gap - eps - 1e-9
+    high = max(proposed_times) + gap + eps + 1e-9
+    nearby = [note for note in existing
+              if note.get("kind") != "chain_sample" and low <= float(note["time"]) <= high]
+    existing_times = onset_times(nearby)
+    merged_times = onset_times([*nearby, *proposed])
+    for note in proposed:
+        if is_center(note) and has_follower(note["time"], merged_times, gap):
+            return True
+    for note in nearby:
+        if (is_center(note) and not has_follower(note["time"], existing_times, gap)
+                and has_follower(note["time"], merged_times, gap)):
+            return True
+    return False
