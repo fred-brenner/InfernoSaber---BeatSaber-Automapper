@@ -1,28 +1,41 @@
 {
-  "generated_with": "working tree after Task 5, uncommitted (2b524f2 + Task 1-5 changes)",
-  "config": "paired lanes-final production defaults at requested_nps 8 (see test module _PAIRED_RUN_CONFIG)",
+  "generated_with": "2026-12-04 center-view guard and bounded direction recovery",
+  "config": "paired lanes-final settings at requested_nps 8 plus the 0.4 s center-view guard (see test module _PAIRED_RUN_CONFIG)",
   "tolerances": {
     "distance_epsilon": 0.5,
     "count_tolerance": 0,
-    "protected_counts": ["bottom_down_fast", "inner_y2_fast"],
+    "protected_counts": [
+      "bottom_down_fast",
+      "inner_y2_fast"
+    ],
     "protected_floor_fraction": 0.8
+  },
+  "protected_floor_reference_counts": {
+    "astronomia": {
+      "bottom_down_fast": 91,
+      "inner_y2_fast": 76
+    },
+    "heeartbeeat": {
+      "bottom_down_fast": 84,
+      "inner_y2_fast": 56
+    }
   },
   "fixtures": {
     "astronomia": {
-      "distance": 6.967098144524861,
+      "distance": 7.556937446703364,
       "counts": {
-        "notes": 569,
-        "inner_y1_fast": 9,
-        "inner_y1_terminal": 5,
-        "inner_y2_fast": 76,
+        "notes": 567,
+        "inner_y1_fast": 0,
+        "inner_y1_terminal": 0,
+        "inner_y2_fast": 75,
         "inner_y2_terminal": 3,
         "top_horizontal": 12,
         "top_horizontal_fast": 12,
         "top_horizontal_terminal": 0,
         "mid_horizontal_fast": 21,
         "inner_top_horizontal_fast": 1,
-        "bottom_down_fast": 91,
-        "same_x_triples": 99
+        "bottom_down_fast": 93,
+        "same_x_triples": 107
       },
       "audits": {
         "directions": {
@@ -34,30 +47,30 @@
         }
       },
       "pattern_audit": {
-        "eligible": 569,
-        "center_middle": 9,
+        "eligible": 567,
+        "center_middle": 0,
         "horizontal": 51,
-        "unprepared_boundary": 17,
+        "unprepared_boundary": 16,
         "upper_center_down": 1,
         "top_horizontal": 12
       },
-      "notes_out": 569
+      "notes_out": 567
     },
     "heeartbeeat": {
-      "distance": 5.427066460689499,
+      "distance": 5.880407342831033,
       "counts": {
-        "notes": 494,
-        "inner_y1_fast": 5,
-        "inner_y1_terminal": 7,
-        "inner_y2_fast": 56,
-        "inner_y2_terminal": 1,
-        "top_horizontal": 7,
-        "top_horizontal_fast": 7,
+        "notes": 493,
+        "inner_y1_fast": 0,
+        "inner_y1_terminal": 0,
+        "inner_y2_fast": 57,
+        "inner_y2_terminal": 2,
+        "top_horizontal": 8,
+        "top_horizontal_fast": 8,
         "top_horizontal_terminal": 0,
         "mid_horizontal_fast": 16,
         "inner_top_horizontal_fast": 2,
-        "bottom_down_fast": 84,
-        "same_x_triples": 71
+        "bottom_down_fast": 81,
+        "same_x_triples": 76
       },
       "audits": {
         "directions": {
@@ -69,14 +82,14 @@
         }
       },
       "pattern_audit": {
-        "eligible": 494,
-        "center_middle": 5,
-        "horizontal": 35,
-        "unprepared_boundary": 9,
+        "eligible": 493,
+        "center_middle": 0,
+        "horizontal": 36,
+        "unprepared_boundary": 11,
         "upper_center_down": 1,
-        "top_horizontal": 7
+        "top_horizontal": 8
       },
-      "notes_out": 494
+      "notes_out": 493
     }
   }
 }

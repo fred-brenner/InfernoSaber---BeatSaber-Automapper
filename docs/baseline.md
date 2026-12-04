@@ -2566,3 +2566,51 @@ per-stage `elapsed_seconds` in batched runs are amortized even shares of the
 shared call — they sum to at most the real wall time rather than each variant
 bracketing the whole loop. Interpret future profiling comparisons against
 pre-batching runs accordingly.
+
+## 2026-12-04 — center view and hand coordination calibration
+
+The WSL CPU calibration generated Night raid with a dragon, BWB - Break the
+Horizon, BWB - No Sleep, Lola Blanc - Angry Too, and Bunker Machen Laut at
+settings 5–8. Each row below completed all 20 maps with no decoder failures
+or Beat Saber library export. These are realized NPS bands; a dash is an
+uncovered band. The direction weight was 1.0 in every arm.
+
+| Arm | Median doubles, 3–5 / 5–7 / 7+ NPS | Exported notes (vs. control) | Blocking center notes | Center drops (share of exported notes) |
+|---|---|---:|---:|---:|
+| Human reference | 19.9% / 17.1% / 15.2% | — | — | — |
+| Control, center off | 8.7% / 10.9% / 12.6% | 29,042 | 940 | 0 |
+| Center only, 0.4 s | 8.4% / 10.4% / 12.0% | 28,859 (−0.63%) | 0 | 231 (0.80%) |
+| Center + margin 0.05 | — / 55.7% / 49.6% | 38,036 (+30.97%) | 0 | 318 (0.84%) |
+| Center + margin 0.10 | — / 59.0% / 52.8% | 39,271 (+35.22%) | 0 | 321 (0.82%) |
+| Center + margin 0.15 | — / — / 57.8% | 40,035 (+37.85%) | 0 | 333 (0.83%) |
+| Center + margin 0.20 | — / — / 61.0% | 40,808 (+40.51%) | 0 | 340 (0.83%) |
+
+All six arms had 25,470 postprocessed timing events. At margin 0.05 there
+were 403 raw model promotions and 12,699 timing-fill promotion decisions
+(before subsequent timing merges and repairs). An absolute margin is large
+relative to both note-count probabilities on low-confidence fill frames.
+No positive margin met the ±3 percentage-point target; 0.05 was the closest
+and still overshot by 38.6 points in the 5–7 NPS band (one map) and 34.4 points
+in the 7+ band (19 maps). The weight sweep was not run; timing margin 0 and
+arrow weight 1 remain neutral.
+
+The center-only guard moved 757 notes and dropped 231. Guard recovery dropped
+7 more; final validation needed no emergency drops. All active arms cleared
+serialized center cases but exceeded the 0.5% guard-drop cap. In a separate
+four-chart diagnostic rerun of BWB - Break the Horizon, reach repair introduced
+253 of the 329 cases that reached the center guard. Avoiding those cells during
+reach repair is the next candidate; it was not part of this calibration.
+The development branch still uses the 0.4 s rule; it has not met the release gate.
+
+The two frozen flow fixtures reproduce the historical counters exactly with
+center view disabled. With the rule active they have clean hard audits and
+preserve their original protected-counter floors. Fast center counters go from
+9/5 to 0/0; output notes go from 569/494 to 567/493; same-lane triples rise from
+99/71 to 107/76. Reference distances rise from 6.9671/5.4271 to
+7.5569/5.8804. The updated goldens capture that intentional tradeoff; these
+checks do not establish player approval.
+
+Local run receipts, per-band summaries and the exact serialized center check
+are under `../devin-artifacts/vision-hands-20261204/runs/` on the development
+machine. The human comparison uses the curated Standard difficulties; skips
+are listed by package and difficulty in the calibration output.

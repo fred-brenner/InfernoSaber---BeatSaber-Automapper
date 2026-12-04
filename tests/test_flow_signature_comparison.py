@@ -10,10 +10,10 @@ same-hand gaps < .2 s inside the slice: astronomia t0=17.0 (424 fast gaps,
 are preserved; the excerpt loses pre-t0 context, so boundary effects are
 expected and the goldens are measured on the same input.
 
-The test re-runs ``repair_notes`` under the paired-run config, requires the
-serialized hard audits (same-hand flow, fast counter-direction, same-cell
-overlap) to stay clean, and asserts the signature distance plus the
-specific style counters do not regress past the committed goldens.
+The test re-runs ``repair_notes`` under the paired-run config plus the
+center-view guard, requires the hard audits (same-hand flow, fast
+counter-direction, same-cell overlap) to stay clean, and checks the
+signature distance and style counters against the committed goldens.
 Excluded from the default suite through the ``comparison`` marker —
 the suite's convention is ``pytest -m 'not comparison'``.
 
@@ -62,6 +62,7 @@ _PAIRED_RUN_CONFIG = {
     "v2_cleanup_note_heuristics": False,
     "v2_note_postprocessing_mode": "forward",
     "v2_pattern_flow": True,
+    "v2_center_view_gap_seconds": .4,
     "v2_pattern_obstacles": True,
     "max_speed": 32.,
     "add_beat_intensity": 90,
@@ -135,11 +136,10 @@ def test_repair_signature_matches_golden(slug):
             "pattern_audit": measured["pattern_audit"],
             "notes_out": measured["notes_out"],
         }
-        if slug == _SLUGS[-1]:
-            path = _FIXTURES / "flow_signature_goldens.json"
-            with open(path, "w", encoding="utf-8", newline="\n") as fh:
-                json.dump(goldens, fh, indent=2)
-                fh.write("\n")
+        path = _FIXTURES / "flow_signature_goldens.json"
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(goldens, fh, indent=2)
+            fh.write("\n")
         return
 
     assert measured["audits"]["directions"] == {"flow": [], "fast_counter": []}
@@ -163,10 +163,12 @@ def test_repair_signature_matches_golden(slug):
     floors = goldens["tolerances"]["protected_counts"]
     fraction = goldens["tolerances"]["protected_floor_fraction"]
     for key in floors:
-        floor = golden["counts"][key] * fraction
+        reference = max(golden["counts"][key],
+                        goldens["protected_floor_reference_counts"][slug][key])
+        floor = reference * fraction
         assert measured["counts"][key] >= floor, (
             f"{slug}: protected {key} = {measured['counts'][key]} fell "
-            f"below {fraction:.0%} of golden {golden['counts'][key]}")
+            f"below {fraction:.0%} of reference count {reference}")
 
     for key, limit in golden["pattern_audit"].items():
         if key == "eligible":  # denominator, not a violation count

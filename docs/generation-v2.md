@@ -894,6 +894,40 @@ and reports `repeat_position_changed`. It does not alter IDs, onsets, hands,
 arrows or note counts. This November 9 addition does not rewrite the previously
 delivered frozen five-song archive.
 
+### Center view, timing doubles and cut-axis coupling (2026-12-04)
+
+These controls apply when `v2_playability_enabled` is on; they do not change
+v1 or add hand-load balancing. See the [CPU calibration](baseline.md#2026-12-04--center-view-and-hand-coordination-calibration)
+before enabling a non-neutral timing or cut-axis setting.
+
+- `v2_center_view_gap_seconds = .4`: if a colored note from either hand
+  follows within 0.4 s at a distinct onset, position decoding redraws a
+  middle-row center cell within the same hand. The forward path moves or
+  drops any remaining blocking center notes and repairs newly adjacent
+  swings without restoring a blocking placement. Expansion and emphasis
+  reject additions that would create a block. Same-onset notes and chain
+  samples are not followers. Terminal center notes and top-row cells are
+  not targeted. Zero disables the rule; search mode uses the decode nudge
+  but does not guarantee the final invariant.
+- `v2_timing_double_margin = 0.`: a positive value promotes an already
+  selected single when the two-note probability plus the margin exceeds
+  the one-note probability. Timing fills use the same comparison. No timing
+  events are added by the margin; zero preserves the original counts.
+- `v2_arrow_cross_axis_weight = 1.` and `v2_arrow_pair_window_seconds = .25`:
+  a weight below one makes a cardinal vertical/horizontal pair less likely
+  when decoding a double or a single near the latest opposite-hand note.
+  It does not ban the combination, affect dots or diagonals, reassign hands,
+  or change the approach-prior confidence test. Weight one disables the nudge.
+
+`raw_decisions` includes `center_view_blocked_events`, `center_view_redraws`,
+`center_view_decode_fallbacks`, and `arrow_cross_axis_weighted` when their
+respective controls are active. `timing_double_margin.promoted_events` counts
+raw model promotions; `timing_postprocessing.double_margin_fill_promoted`
+counts timing-fill promotions. `forward_postprocessing.center_view` records
+checked, moved and dropped notes plus any bounded overlap/direction recovery.
+Expansion validation reports `center_view_skipped`; emphasis reports
+`note_emphasis.rejected.center_view`.
+
 ## Packages and diagnostics
 
 Default output remains Beat Saber **3.2.0**: notes, bombs, walls, basic lighting,

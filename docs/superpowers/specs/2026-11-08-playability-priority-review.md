@@ -137,3 +137,11 @@ reported alongside local flags and raw severity, rather than presented as an
 improvement to every metric. Full CPU checks, fresh generation and pack receipts
 are recorded in `.superpowers/sdd/2026-11-08-priority-playability/progress.md`.
 Automated checks do not establish player acceptance.
+
+## 2026-12-04 addendum
+
+Cut-axis coordination is no longer monitor-only for doubles and near pairs:
+a soft arrow-decoding weight may discourage pairing a cardinal vertical cut
+with a cardinal horizontal cut. Those pairs remain possible. The goal is not
+hand-load balancing; independent rhythms and one-hand runs stay allowed.
+The default weight stays neutral pending CPU calibration and playtesting.
