@@ -135,6 +135,49 @@ def _sample_category(probabilities, temperature, rng):
     return int(rng.choice(len(scaled), p=scaled))
 
 
+def _cross_axis(a, b):
+    """Whether two cardinal cuts use one vertical and one horizontal axis."""
+    return (a in (0, 1) and b in (2, 3)) or (a in (2, 3) and b in (0, 1))
+
+
+def _arrow_coupling():
+    """Validated left/right cut-axis coupling settings."""
+    weight = getattr(config, "v2_arrow_cross_axis_weight", 1.)
+    if (isinstance(weight, (bool, np.bool_)) or not isinstance(weight, Real)
+            or not np.isfinite(weight) or not 0 < weight <= 1):
+        raise ValueError("v2_arrow_cross_axis_weight must be a finite numeric value within (0, 1]")
+    window = getattr(config, "v2_arrow_pair_window_seconds", .25)
+    if (isinstance(window, (bool, np.bool_)) or not isinstance(window, Real)
+            or not np.isfinite(window) or window < 0):
+        raise ValueError("v2_arrow_pair_window_seconds must be a finite nonnegative numeric value")
+    return (1. if not config.v2_playability_enabled else float(weight)), float(window)
+
+
+def _weight_cross_axis(probabilities, partner, weight):
+    """Downweight this hand's cardinal cuts on the axis crossing the partner's."""
+    weighted = np.array(probabilities, copy=True)
+    if partner not in range(4):
+        return weighted
+    axes = (2, 3) if partner in (0, 1) else (0, 1)
+    weighted[list(axes)] *= weight
+    weighted /= weighted.sum()
+    return weighted
+
+
+def _decode_arrow_pair(red, blue, weight, temperature, rng):
+    """Decode a double jointly, softly excluding cross-axis cut pairs."""
+    red, blue = np.asarray(red, np.float64), np.asarray(blue, np.float64)
+    joint = np.outer(red, blue)
+    for i in range(9):
+        for j in range(9):
+            if _cross_axis(i, j):
+                joint[i, j] *= weight
+    flat = joint.ravel()
+    if temperature > 0:
+        return divmod(_sample_category(flat, temperature, rng), 9)
+    return divmod(int(flat.argmax()), 9)
+
+
 def _decode_positions_sampled(outputs, count, temperature, rng):
     """Sample position categories while preserving the required note count.
 
@@ -698,6 +741,9 @@ def _arrows_begin(run):
     run.arrows_reference = run.predictors.get("arrows_reference")
     run.arrows_variety = float(getattr(config, "v2_arrows_variety", 0.) or 0.) if run.arrows_reference is not None else 0.
     run.variety_picks = 0
+    run.arrow_weight, run.arrow_window = _arrow_coupling()
+    run.last_arrow = {}
+    run.coupled_events = 0
 
 
 def _arrows_inputs(run, candidate):
@@ -714,24 +760,51 @@ def _arrows_model(run):
     return model
 
 
+
 def _arrows_apply(run, candidate, output):
     """Assign decoded directions to this event's notes and track kinematics."""
     output = _biased(output, 9, 0 if run.sampling else run.factor, run.rng)
     pair = [9, 9]
+    joint, weighted = {}, {}
+    if run.arrow_weight < 1:
+        present = []
+        for hand in (0, 1):
+            times, track = run.state["_tracks"][hand]
+            location = int(np.searchsorted(times, candidate["time"]))
+            if location < len(track) and track[location]["time"] == candidate["time"]:
+                present.append(hand)
+        if len(present) == 2:
+            directions = _decode_arrow_pair(output["red"][0], output["blue"][0], run.arrow_weight,
+                                            run.temperature if run.sampling else 0., run.rng)
+            joint.update(zip(present, directions))
+            run.coupled_events += 1
+        elif len(present) == 1:
+            hand = present[0]
+            partner = run.last_arrow.get(1 - hand)
+            if (partner is not None and 0 < candidate["time"] - partner[0] <= run.arrow_window + 1e-9
+                    and partner[1] in range(4)):
+                color = ("red", "blue")[hand]
+                weighted[hand] = _weight_cross_axis(output[color][0], partner[1], run.arrow_weight)
+                run.coupled_events += 1
     for hand in (0, 1):
         times, track = run.state["_tracks"][hand]
         location = int(np.searchsorted(times, candidate["time"]))
         if location < len(track) and track[location]["time"] == candidate["time"]:
-            probabilities = output[("red", "blue")[hand]][0]
-            direction = (_sample_category(probabilities, run.temperature, run.rng)
-                         if run.sampling else int(probabilities.argmax()))
+            model_probabilities = output[("red", "blue")[hand]][0]
+            probabilities = weighted.get(hand, model_probabilities)
+            if hand in joint:
+                direction = joint[hand]
+            else:
+                direction = (_sample_category(probabilities, run.temperature, run.rng)
+                             if run.sampling else int(probabilities.argmax()))
             prior = _approach_snap(run.kinematics.get(hand), track[location])
-            if prior is not None and float(probabilities.max()) < run.approach_prior:
+            if prior is not None and float(model_probabilities.max()) < run.approach_prior:
                 direction = prior
                 run.approach_overrides += 1
             note = track[location]
             note["d"] = direction
             pair[hand] = direction
+            run.last_arrow[hand] = (candidate["time"], direction)
             vector = _DIRECTION_VECTORS[direction]
             run.kinematics[hand] = (note["x"] + vector[0], note["y"] + vector[1],
                                     direction if direction != 8 else (run.kinematics.get(hand) or (0, 0, 1))[2])
@@ -739,6 +812,8 @@ def _arrows_apply(run, candidate, output):
 
 
 def _arrows_end(run):
+    if run.arrow_weight < 1:
+        run.raw["arrow_cross_axis_weighted"] = run.coupled_events
     run.raw["arrow_approach_overrides"] = run.approach_overrides
     run.raw["arrow_variety"] = round(run.variety_picks / len(run.candidates), 4) if run.candidates else 0.
     run.result.stages["arrows"] = {"directed_notes": len(run.state["notes"])}

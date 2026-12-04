@@ -289,6 +289,10 @@ v2_arrow_approach_prior = 0.6      # override arrow with deterministic approach 
                                    # hand approaches axis-aligned and model top prob is below this; 0 disables
 v2_arrows_variety = 0.5            # blend share of the reference bundle's arrows model at decode:
                                    # 0 = production arrows only, 1 = reference arrows only
+# Weight on vertical+horizontal left/right cut pairs at doubles and at notes
+# within the pair window of the other hand's note; 1 disables; must stay > 0.
+v2_arrow_cross_axis_weight = 1.
+v2_arrow_pair_window_seconds = .25
 v2_arrows_reference_bundle = "../Data/model/v2_expert_noterepair-c50"  # variety (history-corrupted) arrows
 
 # Calm-area decoration (2026-10-31): note-free stretches keep zero notes but get

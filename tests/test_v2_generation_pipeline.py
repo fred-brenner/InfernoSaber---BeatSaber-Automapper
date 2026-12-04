@@ -1006,3 +1006,131 @@ def test_position_decode_blocks_center_when_next_event_is_close(monkeypatch):
     assert [(note["x"], note["y"]) for note in run.state["notes"]] == [(1, 1), (1, 1)]
     _positions_end(run)
     assert "center_view_blocked_events" not in run.raw
+
+def test_cross_axis_pairs_only_vertical_with_horizontal():
+    from map_creation.v2_pipeline import _cross_axis
+    assert _cross_axis(0, 2) and _cross_axis(3, 1)
+    assert not any(_cross_axis(a, b) for a, b in [(0, 1), (2, 3), (0, 4), (5, 2), (8, 2), (1, 8)])
+
+
+def test_decode_arrow_pair_downweights_cross_axis():
+    from map_creation.v2_pipeline import _cross_axis, _decode_arrow_pair
+    red = blue = np.full(9, 1 / 9)
+    rng = np.random.default_rng(0)
+    pairs = [_decode_arrow_pair(red, blue, .1, .9, rng) for _ in range(3000)]
+    weighted_share = sum(_cross_axis(*pair) for pair in pairs) / len(pairs)
+    assert 0 < weighted_share < .03
+    rng = np.random.default_rng(1)
+    pairs = [_decode_arrow_pair(red, blue, 1., .9, rng) for _ in range(3000)]
+    plain_share = sum(_cross_axis(*pair) for pair in pairs) / len(pairs)
+    assert plain_share == pytest.approx(8 / 81, abs=.02)
+
+
+def test_weight_cross_axis_single_partner_rules():
+    from map_creation.v2_pipeline import _weight_cross_axis
+    probabilities = np.array([.2, .1, .3, .15, .05, .05, .05, .05, .05])
+    weighted = _weight_cross_axis(probabilities, 0, .5)
+    expected = probabilities.copy()
+    expected[[2, 3]] *= .5
+    expected /= expected.sum()
+    np.testing.assert_allclose(weighted, expected)
+    assert weighted is not probabilities
+    for partner in range(4, 9):
+        np.testing.assert_array_equal(_weight_cross_axis(probabilities, partner, .5), probabilities)
+
+
+def test_arrow_coupling_weight_one_keeps_existing_path(monkeypatch):
+    import map_creation.v2_pipeline as pipeline
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", 1., raising=False)
+    monkeypatch.setattr(pipeline, "_decode_arrow_pair", lambda *args: pytest.fail("joint decode at weight 1"), raising=False)
+    monkeypatch.setattr(pipeline, "_weight_cross_axis", lambda *args: pytest.fail("single weighting at weight 1"), raising=False)
+    song, vocab = audio_song(), vocabulary()
+    predictors = dummy_predictors(vocab)
+    predictors["timing"] = Timing()
+    predictors["lighting"] = lambda inputs: pytest.fail("Production must use v1 lighting")
+    settings = preparation_settings()
+    settings.pop("stage_policies", None)
+    settings["hazard_feasibility_input"] = False
+    settings["schedule"]["arc_max_gap_seconds"] = 6.
+    settings["note_sample_temperature"] = 0.9
+    result = generate(song, 4., predictors, lambda times: np.zeros((len(times), 16), np.float32),
+                      settings, vocab, lighting_generator=lighting, postprocessors=processors(),
+                      random_factor=0, rng=np.random.default_rng(0), logger=lambda message: None)
+    assert result.status == "dummy"
+    assert "arrow_cross_axis_weighted" not in result.diagnostics["raw_decisions"]
+
+
+def _arrow_run(notes, candidates):
+    return SimpleNamespace(state={"notes": notes}, predictors={}, options={}, length=4,
+                           sampling=False, factor=0., rng=np.random.default_rng(0), temperature=0.,
+                           raw={}, result=SimpleNamespace(stages={}, diagnostics={}), candidates=candidates,
+                           postprocessors=SimpleNamespace(
+                               postprocess_notes=lambda values, times, logger=None: (values, {})),
+                           recovery_alternatives={}, playability_mode="forward", logger=None)
+
+
+def _arrow_output(red=None, blue=None):
+    red = np.full(9, 1 / 9, dtype=np.float32) if red is None else np.asarray(red, np.float32)
+    blue = np.full(9, 1 / 9, dtype=np.float32) if blue is None else np.asarray(blue, np.float32)
+    return {"red": red[None], "blue": blue[None]}
+
+
+def _coupling_notes(second_time):
+    return [{"id": 0, "time": 1., "hand": 0, "x": 0, "y": 0, "kind": "retained"},
+            {"id": 1, "time": second_time, "hand": 1, "x": 1, "y": 1, "kind": "retained"}]
+
+
+def _coupling_probabilities():
+    probabilities = np.full(9, .1 / 7)
+    probabilities[1] = .4
+    probabilities[2] = .5
+    return probabilities
+
+
+def test_arrow_coupling_single_uses_recent_partner_and_window(monkeypatch):
+    from map_creation.v2_pipeline import _arrows_apply, _arrows_begin
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", .5, raising=False)
+    monkeypatch.setattr(config, "v2_arrow_pair_window_seconds", .25, raising=False)
+    monkeypatch.setattr(config, "v2_arrow_approach_prior", 0.)
+    def drive(second_time, first_direction=0):
+        notes = _coupling_notes(second_time)
+        candidates = [{"time": 1.}, {"time": second_time}]
+        run = _arrow_run(notes, candidates)
+        _arrows_begin(run)
+        first_red = np.zeros(9)
+        first_red[first_direction] = 1.
+        _arrows_apply(run, candidates[0], _arrow_output(red=first_red))
+        _arrows_apply(run, candidates[1], _arrow_output(blue=_coupling_probabilities()))
+        return run
+
+    run = drive(1.2)
+    assert run.state["notes"][0]["d"] == 0
+    assert run.state["notes"][1]["d"] == 1
+    assert run.coupled_events == 1
+    run = drive(1.3)
+    assert run.state["notes"][1]["d"] == 2
+    assert run.coupled_events == 0
+    for partner in (4, 8):
+        run = drive(1.2, first_direction=partner)
+        assert run.state["notes"][1]["d"] == 2
+        assert run.coupled_events == 0
+
+
+def test_approach_prior_still_overrides_coupled_choice(monkeypatch):
+    from map_creation.v2_pipeline import _arrows_apply, _arrows_begin
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", .5, raising=False)
+    monkeypatch.setattr(config, "v2_arrow_pair_window_seconds", .25, raising=False)
+    monkeypatch.setattr(config, "v2_arrow_approach_prior", .6)
+    notes = [{"id": 0, "time": 1.2, "hand": 1, "x": 1, "y": 1, "kind": "retained"}]
+    candidates = [{"time": 1.2}]
+    run = _arrow_run(notes, candidates)
+    _arrows_begin(run)
+    run.last_arrow[0] = (1., 0)
+    run.kinematics[1] = (1, 0, 0)
+    _arrows_apply(run, candidates[0], _arrow_output(blue=_coupling_probabilities()))
+    assert notes[0]["d"] == 0
+    assert run.approach_overrides == 1
+    assert run.coupled_events == 1
