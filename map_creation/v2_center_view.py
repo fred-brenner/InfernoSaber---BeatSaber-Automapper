@@ -58,3 +58,64 @@ def mask_positions(outputs):
             row = candidate
         masked[hand] = row
     return masked, fallbacks
+
+
+def enforce_center_view(notes, index):
+    """Move or drop center notes that hide a close follower of either hand."""
+    from map_creation.v2_forward_directions import _findings, _gates, _overlap_conflicts
+    from map_creation.v2_playability_reach import forbidden_cut
+
+    stats = {"checked": 0, "moved": 0, "dropped": 0, "dropped_notes": []}
+    gap = gap_seconds()
+    if gap <= 0 or not notes:
+        return stats
+    times = onset_times(notes)
+    eps, flow_on, _, fast, counter_on, _, same_hand, cross = _gates()
+    dropped = set()
+
+    def flow_sets(window):
+        flow, counter = _findings(window, eps, flow_on, eps, fast, counter_on)
+        return set(flow), set(counter)
+
+    for note in sorted(list(notes), key=lambda item: (item["time"], item["id"])):
+        if note["id"] in dropped or not is_center(note) or not has_follower(note["time"], times, gap):
+            continue
+        stats["checked"] += 1
+        window = sorted((item for item in notes
+                         if item["hand"] == note["hand"]
+                         and item["id"] not in dropped and item["id"] not in index._dropped
+                         and abs(float(item["time"]) - float(note["time"])) <= 1.0),
+                        key=lambda item: (item["time"], item["id"]))
+        before_flow, before_counter = flow_sets(window)
+        out = note["x"] - 1 if note["hand"] == 0 else note["x"] + 1
+        candidates = []
+        if out not in (1, 2):
+            candidates.append((out, 1))
+        if note["d"] not in (0, 4, 5):
+            candidates.extend(((note["x"], 0), (out, 0)))
+        accepted = False
+        low, high = (0, 2) if note["hand"] == 0 else (1, 3)
+        for x, y in candidates:
+            trial = dict(note, x=x, y=y)
+            if not low <= x <= high or not index.accepts(trial) or forbidden_cut(trial):
+                continue
+            if _overlap_conflicts(index, trial, dropped | index._dropped, same_hand, cross):
+                continue
+            trial_window = sorted((trial if item["id"] == note["id"] else item
+                                   for item in window),
+                                  key=lambda item: (item["time"], item["id"]))
+            trial_flow, trial_counter = flow_sets(trial_window)
+            if trial_flow - before_flow or trial_counter - before_counter:
+                continue
+            note["x"], note["y"] = x, y
+            stats["moved"] += 1
+            accepted = True
+            break
+        if not accepted:
+            dropped.add(note["id"])
+            index.remove_ids({note["id"]})
+            stats["dropped"] += 1
+            if len(stats["dropped_notes"]) < 20:
+                stats["dropped_notes"].append({key: note[key] for key in ("id", "time", "hand", "x", "y", "d")})
+    notes[:] = [note for note in notes if note["id"] not in dropped]
+    return stats

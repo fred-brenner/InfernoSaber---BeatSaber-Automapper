@@ -886,3 +886,17 @@ def test_enforce_drop_policy_removes_flagged_without_proposals(monkeypatch):
     assert stats["dropped_notes"][0]["proposals"] == 0
     assert [note["id"] for note in notes] == [0, 2]
     assert audit_directions(notes) == {"flow": [], "fast_counter": []}
+
+
+@pytest.mark.parametrize("pattern", [False, True])
+def test_repair_notes_reports_center_view_last(monkeypatch, pattern):
+    from map_creation.v2_center_view import has_follower, is_center, onset_times
+    from map_creation.v2_forward_postprocessing import repair_notes
+    monkeypatch.setattr(config, "v2_pattern_flow", pattern)
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_center_view_gap_seconds", .4, raising=False)
+    notes = [_note(0, 1., 0, 1, 1, 1), _note(1, 1.2, 1, 3, 0, 1)]
+    out = repair_notes(notes, cap=lambda n: 9., rng=_ConstantDraw())
+    assert "center_view" in out
+    times = onset_times(notes)
+    assert not any(is_center(note) and has_follower(note["time"], times, .4) for note in notes)

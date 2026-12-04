@@ -435,5 +435,7 @@ def repair_notes(notes, *, rng=None, cap=None, logger=None):
             report["center"] = clear_center_view(notes, rng=rng, index=index)
             report["hard_overlap"] = enforce_overlaps(notes, index)
             report["hard_direction"] = enforce_directions(notes, index)
+        from map_creation.v2_center_view import enforce_center_view
+        report["center_view"] = enforce_center_view(notes, index)
     report["seconds"] = clock.monotonic() - start
     return report
