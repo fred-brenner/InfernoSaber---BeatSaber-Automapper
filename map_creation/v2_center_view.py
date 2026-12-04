@@ -33,12 +33,11 @@ def onset_times(notes):
 
 
 def has_follower(time, times, gap):
-    """Whether a later onset inside the inclusive center-view window exists."""
+    """Whether a sorted onset sequence has a later onset inside the inclusive window."""
     if gap <= 0:
         return False
-    ordered = sorted(float(value) for value in times)
-    index = bisect.bisect_right(ordered, float(time) + config.min_time_diff)
-    return index < len(ordered) and ordered[index] <= float(time) + gap + 1e-9
+    index = bisect.bisect_right(times, float(time) + config.min_time_diff)
+    return index < len(times) and times[index] <= float(time) + gap + 1e-9
 
 
 def mask_positions(outputs):

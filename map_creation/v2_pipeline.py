@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .v2_center_view import gap_seconds, has_follower, mask_positions
+from .v2_center_view import CENTER_CATEGORIES, gap_seconds, has_follower, mask_positions
 from .v2_forward_obstacles import pattern_wall_candidates
 from .v2_timing_counts import double_margin, event_counts
 from tools.config import config
@@ -140,6 +140,9 @@ def _cross_axis(a, b):
     return (a in (0, 1) and b in (2, 3)) or (a in (2, 3) and b in (0, 1))
 
 
+_CROSS_AXIS_MASK = np.asarray([[_cross_axis(i, j) for j in range(9)] for i in range(9)])
+
+
 def _arrow_coupling():
     """Validated left/right cut-axis coupling settings."""
     weight = getattr(config, "v2_arrow_cross_axis_weight", 1.)
@@ -167,11 +170,7 @@ def _weight_cross_axis(probabilities, partner, weight):
 def _decode_arrow_pair(red, blue, weight, temperature, rng):
     """Decode a double jointly, softly excluding cross-axis cut pairs."""
     red, blue = np.asarray(red, np.float64), np.asarray(blue, np.float64)
-    joint = np.outer(red, blue)
-    for i in range(9):
-        for j in range(9):
-            if _cross_axis(i, j):
-                joint[i, j] *= weight
+    joint = np.outer(red, blue) * np.where(_CROSS_AXIS_MASK, weight, 1.)
     flat = joint.ravel()
     if temperature > 0:
         return divmod(_sample_category(flat, temperature, rng), 9)
@@ -656,10 +655,10 @@ def _positions_begin(run):
     run.recovery_alternatives = {}
     run.recovery_balanced = bool(getattr(config, "v2_playability_recovery_balanced", False))
     run.center_gap = gap_seconds()
-    times = [candidate["time"] for candidate in run.candidates]
+    times = sorted(candidate["time"] for candidate in run.candidates)
     run.center_blocked = {time for time in times
                           if run.center_gap > 0 and has_follower(time, times, run.center_gap)}
-    run.center_stats = {"blocked_events": 0, "fallbacks": 0}
+    run.center_stats = {"blocked_events": 0, "fallbacks": 0, "redraws": 0}
 
 
 def _positions_inputs(run, candidate):
@@ -670,29 +669,45 @@ def _positions_inputs(run, candidate):
 def _positions_apply(run, candidate, output):
     """Decode one event's cells, apply single-hand recovery, update notes."""
     blocked = candidate["time"] in run.center_blocked
-    if blocked:
-        output, fallbacks = mask_positions(output)
-        run.center_stats["blocked_events"] += 1
-        run.center_stats["fallbacks"] += fallbacks
+    recovery_output = mask_positions(output)[0] if blocked else output
     biased = _biased(output, 13, 0 if run.sampling else run.factor, run.rng)
-    if blocked:
-        biased, fallbacks = mask_positions(biased)
-        run.center_stats["fallbacks"] += fallbacks
     if run.sampling:
         pair = _decode_positions_sampled(biased, candidate["count"], run.temperature, run.rng)
     else:
         pair = _decode_positions(biased, candidate["count"])
+    if blocked:
+        run.center_stats["blocked_events"] += 1
+        pair = list(pair)
+        masked = None
+        for hand, category in enumerate(pair):
+            if category not in CENTER_CATEGORIES:
+                continue
+            if masked is None:
+                masked = mask_positions(biased)[0]
+            color = ("red", "blue")[hand]
+            source = biased[color][0]
+            safe_mass = source[1:].sum() - source[list(CENTER_CATEGORIES)].sum()
+            if safe_mass <= 0:
+                run.center_stats["fallbacks"] += 1
+                continue
+            row = masked[color][0]
+            if run.sampling:
+                pair[hand] = 1 + _sample_category(row[1:], run.temperature, run.rng)
+            else:
+                pair[hand] = 1 + int(row[1:].argmax())
+            run.center_stats["redraws"] += 1
+        pair = tuple(pair)
     if run.recovery and candidate["count"] == 1:
         hand = 0 if pair[0] else 1
         run.recovery_opportunities += int(candidate["time"] - run.last_hand_time[hand] < .25)
         if run.recovery_balanced:
-            alternatives = _deferred_recovery_alternatives(pair, output, run.recovery)
+            alternatives = _deferred_recovery_alternatives(pair, recovery_output, run.recovery)
             if alternatives:
                 cell = pair[hand]-1
                 key = candidate["time"], hand, cell % 4, cell // 4
                 run.recovery_alternatives[key] = alternatives
         else:
-            selected = _recover_single_hand(pair, output, run.last_hand_time, candidate["time"], run.recovery)
+            selected = _recover_single_hand(pair, recovery_output, run.last_hand_time, candidate["time"], run.recovery)
             if tuple(pair) != tuple(selected):
                 run.recovery_swaps += 1
             pair = selected
@@ -709,6 +724,7 @@ def _positions_end(run):
     if run.center_gap > 0:
         run.raw["center_view_blocked_events"] = run.center_stats["blocked_events"]
         run.raw["center_view_decode_fallbacks"] = run.center_stats["fallbacks"]
+        run.raw["center_view_redraws"] = run.center_stats["redraws"]
     if run.recovery:
         run.raw["recovery_hand_swaps"] = run.recovery_swaps
         run.raw["recovery_policy"] = "deferred-balanced-v2" if run.recovery_balanced else "legacy"
@@ -760,19 +776,19 @@ def _arrows_model(run):
     return model
 
 
-
 def _arrows_apply(run, candidate, output):
     """Assign decoded directions to this event's notes and track kinematics."""
     output = _biased(output, 9, 0 if run.sampling else run.factor, run.rng)
     pair = [9, 9]
+    here = {}
+    for hand in (0, 1):
+        times, track = run.state["_tracks"][hand]
+        location = int(np.searchsorted(times, candidate["time"]))
+        if location < len(track) and track[location]["time"] == candidate["time"]:
+            here[hand] = track[location]
     joint, weighted = {}, {}
     if run.arrow_weight < 1:
-        present = []
-        for hand in (0, 1):
-            times, track = run.state["_tracks"][hand]
-            location = int(np.searchsorted(times, candidate["time"]))
-            if location < len(track) and track[location]["time"] == candidate["time"]:
-                present.append(hand)
+        present = list(here)
         if len(present) == 2:
             directions = _decode_arrow_pair(output["red"][0], output["blue"][0], run.arrow_weight,
                                             run.temperature if run.sampling else 0., run.rng)
@@ -787,9 +803,8 @@ def _arrows_apply(run, candidate, output):
                 weighted[hand] = _weight_cross_axis(output[color][0], partner[1], run.arrow_weight)
                 run.coupled_events += 1
     for hand in (0, 1):
-        times, track = run.state["_tracks"][hand]
-        location = int(np.searchsorted(times, candidate["time"]))
-        if location < len(track) and track[location]["time"] == candidate["time"]:
+        if hand in here:
+            note = here[hand]
             model_probabilities = output[("red", "blue")[hand]][0]
             probabilities = weighted.get(hand, model_probabilities)
             if hand in joint:
@@ -797,11 +812,10 @@ def _arrows_apply(run, candidate, output):
             else:
                 direction = (_sample_category(probabilities, run.temperature, run.rng)
                              if run.sampling else int(probabilities.argmax()))
-            prior = _approach_snap(run.kinematics.get(hand), track[location])
+            prior = _approach_snap(run.kinematics.get(hand), note)
             if prior is not None and float(model_probabilities.max()) < run.approach_prior:
                 direction = prior
                 run.approach_overrides += 1
-            note = track[location]
             note["d"] = direction
             pair[hand] = direction
             run.last_arrow[hand] = (candidate["time"], direction)

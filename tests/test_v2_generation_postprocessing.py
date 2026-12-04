@@ -1744,6 +1744,7 @@ def test_onset_coverage_loudness_tier_disabled(song, timing_defaults, monkeypatc
     assert report["onset_coverage_added"] == 1
     assert report["onset_coverage_loud_admitted"] == 0
 
+
 def test_filler_count_applies_double_margin(song, timing_defaults, monkeypatch):
     monkeypatch.setattr(config, "map_filler_iters", 1)
     monkeypatch.setattr(config, "max_speed", 20.)

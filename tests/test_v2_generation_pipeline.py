@@ -948,6 +948,7 @@ def test_legacy_cleanup_opt_in_does_not_double_expand(monkeypatch):
     assert not result.diagnostics["note_emphasis"]["applied"]
     assert result.diagnostics["final_counts"]["emphasis_copies"] == 0
 
+
 def test_timing_double_margin_promotes_counts_without_new_events(monkeypatch):
     song, vocab = audio_song(), vocabulary()
     predictors = dummy_predictors(vocab)
@@ -971,6 +972,7 @@ def test_timing_double_margin_promotes_counts_without_new_events(monkeypatch):
     assert (plain["counts"] == 1).all()
     assert (promoted["counts"] == 2).all()
     np.testing.assert_array_equal(plain["event_frames"], promoted["event_frames"])
+
 
 def test_position_decode_blocks_center_when_next_event_is_close(monkeypatch):
     from map_creation.v2_pipeline import _positions_apply, _positions_begin, _positions_end
@@ -1006,6 +1008,7 @@ def test_position_decode_blocks_center_when_next_event_is_close(monkeypatch):
     assert [(note["x"], note["y"]) for note in run.state["notes"]] == [(1, 1), (1, 1)]
     _positions_end(run)
     assert "center_view_blocked_events" not in run.raw
+
 
 def test_cross_axis_pairs_only_vertical_with_horizontal():
     from map_creation.v2_pipeline import _cross_axis
@@ -1134,3 +1137,41 @@ def test_approach_prior_still_overrides_coupled_choice(monkeypatch):
     assert notes[0]["d"] == 0
     assert run.approach_overrides == 1
     assert run.coupled_events == 1
+
+
+def test_position_decode_redraw_keeps_hand(monkeypatch):
+    from map_creation.v2_pipeline import _positions_apply, _positions_begin
+    run = SimpleNamespace(candidates=[{"time": 1., "count": 1}, {"time": 1.3, "count": 1}],
+                          options={"history_length": 4}, state={"notes": []}, raw={},
+                          result=SimpleNamespace(stages={}), sampling=False, factor=0.,
+                          rng=np.random.default_rng(0), temperature=0.)
+    red = np.array([[.1, 0, 0, 0, 0, 0, .8, 0, .1, 0, 0, 0, 0]], np.float32)
+    blue = np.zeros((1, 13), np.float32)
+    blue[0, 0] = .4
+    blue[0, 1] = .6
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_center_view_gap_seconds", .4, raising=False)
+    _positions_begin(run)
+    _positions_apply(run, run.candidates[0], {"red": red, "blue": blue})
+    note = run.state["notes"][0]
+    assert note["hand"] == 0
+    assert (note["x"], note["y"]) == (3, 1)
+
+
+def test_position_decode_sampled_never_keeps_center_when_blocked(monkeypatch):
+    from map_creation.v2_center_view import CENTER_CATEGORIES
+    from map_creation.v2_pipeline import _positions_apply, _positions_begin
+    run = SimpleNamespace(candidates=[{"time": 1., "count": 2}, {"time": 1.3, "count": 1}],
+                          options={"history_length": 4}, state={"notes": []}, raw={},
+                          result=SimpleNamespace(stages={}), sampling=True, factor=0.,
+                          rng=np.random.default_rng(4), temperature=.9)
+    row = np.array([[.05, 0, 0, 0, 0, 0, .45, .45, .05, 0, 0, 0, 0]], np.float32)
+    output = {"red": row, "blue": row.copy()}
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_center_view_gap_seconds", .4, raising=False)
+    _positions_begin(run)
+    for _ in range(300):
+        _positions_apply(run, run.candidates[0], output)
+    assert all(category not in CENTER_CATEGORIES for record in run.history for category in record["value"])
+    assert all((note["x"], note["y"]) not in ((1, 1), (2, 1)) for note in run.state["notes"])
+    assert run.center_stats["redraws"] > 0
