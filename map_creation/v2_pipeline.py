@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from .v2_forward_obstacles import pattern_wall_candidates
+from .v2_timing_counts import double_margin, event_counts
 from tools.config import config
 from training.beat_models.contracts import CORE, FRAME_SECONDS, frame_conditions, intensity_inputs, timing_window
 from training.pipeline_v2.contracts import (build_inputs, expansion_occupancy_notes, index_state,
@@ -97,7 +98,7 @@ def infer_beats(song, requested_nps, predictors, batch_size=8, intensity=None):
             for row, start in enumerate(selected):
                 valid = min(CORE, frames - start)
                 probabilities[start:start + valid] = output[row, :valid]
-    counts = (probabilities + [0, bias, bias]).argmax(axis=-1).astype(np.int32)
+    counts = event_counts(probabilities, bias, double_margin())
     event_frames = np.flatnonzero(counts)
     return {"raw_intensity": raw_shares.copy(), "intensity": shares, "conditioning_nps": conditioning_nps,
             "conditions": conditions, "frame_probabilities": probabilities,
@@ -587,6 +588,11 @@ def _beats_stage(run):
     run.state["counts"] = np.zeros_like(beats["counts"])
     for candidate in run.candidates:
         run.state["counts"][candidate["frame"]] = candidate["count"]
+    margin = double_margin()
+    bias = config.v2_timing_event_bias
+    promoted_events = int(((beats["counts"] == 2)
+                           & (event_counts(beats["frame_probabilities"], bias, 0.) == 1)).sum())
+    run.result.diagnostics["timing_double_margin"] = {"margin": margin, "promoted_events": promoted_events}
     run.result.diagnostics["timing_postprocessing"] = diagnostics
     run.result.stages["intensity"] = {"bins": len(beats["intensity"]), "elapsed_seconds": beat_seconds["intensity"]}
     run.result.stages["timing"] = {"raw_events": len(beats["event_frames"]), "events": len(run.candidates),

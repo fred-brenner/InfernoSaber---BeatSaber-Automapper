@@ -33,6 +33,8 @@ from contextvars import ContextVar
 
 import numpy as np
 
+from .v2_timing_counts import double_margin, fill_count
+
 from tools.config import config
 from tools.utils.numpy_shorts import get_factor_from_max_speed
 from map_creation.bpm_optimizer import align_beats_on_bpm
@@ -332,9 +334,12 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
     if not original:
         return [], {**diagnostics, "events": 0, "retained_notes": 0, "merged_events": 0,
                     "gap_fill_source_used": None, "entry_blocked_windows": 0,
-                    "start_fill_suppressed": 0, "onset_coverage_added": 0}
+                    "start_fill_suppressed": 0, "onset_coverage_added": 0,
+                    "double_margin_fill_promoted": 0}
     candidates = []
     spacing_removed, merged_events = 0, 0
+    margin = double_margin()
+    double_margin_fill_promoted = 0
     if "minimum_spacing" in skip:
         candidates = [item.copy() for item in original]
     else:
@@ -356,7 +361,7 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
         return features
 
     def replace_times(stage, times, moving=False, drop_zero=False):
-        nonlocal candidates, merged_events
+        nonlocal candidates, merged_events, double_margin_fill_promoted
         previous = candidates
         moved_times = 0
         if moving:
@@ -372,7 +377,9 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                     candidates.append(counts[float(time)].copy())
                 else:
                     frame = int(np.argmin(abs(frame_times - time)))
-                    count = 1 + int(np.argmax(probabilities[frame, 1:3]))
+                    row = probabilities[frame]
+                    count = fill_count(row, margin)
+                    double_margin_fill_promoted += int(count == 2 and fill_count(row, 0.) == 1)
                     candidates.append({"time": float(time), "frame": frame, "count": count})
         if drop_zero:
             candidates = [item for item in candidates if item["time"] > 0]
@@ -543,7 +550,8 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                        entry_blocked_windows=entry_blocked_windows,
                        start_fill_suppressed=start_fill_suppressed,
                        onset_coverage_added=onset_coverage_added,
-                       onset_coverage_loud_admitted=onset_coverage_loud_admitted)
+                       onset_coverage_loud_admitted=onset_coverage_loud_admitted,
+                       double_margin_fill_promoted=double_margin_fill_promoted)
     _report(logger, f"Timing cleanup: {len(original)} -> {len(candidates)} events")
     return candidates, diagnostics
 

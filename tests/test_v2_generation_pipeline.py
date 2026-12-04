@@ -947,3 +947,27 @@ def test_legacy_cleanup_opt_in_does_not_double_expand(monkeypatch):
                       preparation_settings(), vocab, lighting_generator=lighting, postprocessors=hooks)
     assert not result.diagnostics["note_emphasis"]["applied"]
     assert result.diagnostics["final_counts"]["emphasis_copies"] == 0
+
+def test_timing_double_margin_promotes_counts_without_new_events(monkeypatch):
+    song, vocab = audio_song(), vocabulary()
+    predictors = dummy_predictors(vocab)
+
+    class Borderline:
+        status = "dummy"
+
+        def __call__(self, inputs):
+            batch = len(inputs["audio"])
+            values = np.zeros((batch, CORE, 3), np.float32)
+            values[...] = [.2, .45, .35]
+            return {"counts": values}
+
+    predictors["timing"] = Borderline()
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_timing_event_bias", .3)
+    monkeypatch.setattr(config, "v2_timing_double_margin", 0., raising=False)
+    plain = infer_beats(song, 4., predictors)
+    monkeypatch.setattr(config, "v2_timing_double_margin", .15, raising=False)
+    promoted = infer_beats(song, 4., predictors)
+    assert (plain["counts"] == 1).all()
+    assert (promoted["counts"] == 2).all()
+    np.testing.assert_array_equal(plain["event_frames"], promoted["event_frames"])

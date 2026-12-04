@@ -1743,3 +1743,17 @@ def test_onset_coverage_loudness_tier_disabled(song, timing_defaults, monkeypatc
     assert [item["time"] for item in candidates] == pytest.approx([1., 5., 8., 9.])
     assert report["onset_coverage_added"] == 1
     assert report["onset_coverage_loud_admitted"] == 0
+
+def test_filler_count_applies_double_margin(song, timing_defaults, monkeypatch):
+    monkeypatch.setattr(config, "map_filler_iters", 1)
+    monkeypatch.setattr(config, "max_speed", 20.)
+    monkeypatch.setattr(config, "add_beat_max_bounds", [.1, .4, 3., 4.])
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    inputs = beats([1., 3.], [1, 1])
+    inputs["frame_probabilities"][200] = [.2, .45, .35]
+    monkeypatch.setattr(config, "v2_timing_double_margin", 0., raising=False)
+    candidates, _ = post.postprocess_timing(song, inputs, "unused.egg", skip=("bpm_alignment",))
+    assert (2., 1) in [(item["time"], item["count"]) for item in candidates]
+    monkeypatch.setattr(config, "v2_timing_double_margin", .15, raising=False)
+    candidates, _ = post.postprocess_timing(song, inputs, "unused.egg", skip=("bpm_alignment",))
+    assert (2., 2) in [(item["time"], item["count"]) for item in candidates]
