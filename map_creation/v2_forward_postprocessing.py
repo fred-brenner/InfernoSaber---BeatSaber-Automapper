@@ -223,11 +223,11 @@ def _lane_varied_pick(note, pool, context):
     return min(tied, key=rank)
 
 
-def _reach_pass(notes, index, cap):
+def _reach_pass(notes, index, cap, can_place=None):
     from map_creation.v2_playability_policy import SpeedGroups
     from map_creation import v2_postprocessing as post
     stats = {"attempted": 0, "changed": 0, "blocked": 0, "unresolved": 0,
-             "lane_varied": 0}
+             "lane_varied": 0, "center_fenced": 0}
     if not (getattr(config, "v2_playability_priority", False)
             or getattr(config, "v2_playability_reach", False)):
         return stats
@@ -266,6 +266,9 @@ def _reach_pass(notes, index, cap):
             cost = _reach_cost(trial, group, notes, cap, scale)
             if cost >= base_cost:
                 continue
+            if can_place is not None and not can_place(trial):
+                stats["center_fenced"] += 1
+                continue
             if not index.accepts(trial):
                 stats["blocked"] += 1
                 continue
@@ -284,8 +287,9 @@ def _reach_pass(notes, index, cap):
     return stats
 
 
-def _collision_pass(notes, index):
-    stats = {"attempted": 0, "changed": 0, "blocked": 0, "unresolved": 0}
+def _collision_pass(notes, index, can_place=None):
+    stats = {"attempted": 0, "changed": 0, "blocked": 0, "unresolved": 0,
+             "center_fenced": 0}
     for note in notes:
         if not index.conflicts(note):
             continue
@@ -303,7 +307,11 @@ def _collision_pass(notes, index):
                     or not (low <= x <= high and 0 <= y <= 2)):
                 continue
             seen.add((x, y))
-            if index.accepts(_clone(note, x=x, y=y)):
+            trial = _clone(note, x=x, y=y)
+            if can_place is not None and not can_place(trial):
+                stats["center_fenced"] += 1
+                continue
+            if index.accepts(trial):
                 note["x"], note["y"] = x, y
                 accepted = True
                 break
@@ -419,23 +427,34 @@ def repair_notes(notes, *, rng=None, cap=None, logger=None):
     report = {}
     start = clock.monotonic()
     from map_creation import v2_forward_flow as flow
+    from map_creation import v2_center_view as center_view
+    # Repair passes move notes but never retime them, and drops only remove
+    # onsets, so one lattice snapshot stays conservatively valid throughout:
+    # no pass may move a note into a center cell that hides a close follower.
+    center_gap = center_view.gap_seconds()
+    center_times = center_view.onset_times(notes) if center_gap > 0. else ()
+
+    def center_fence(note):
+        return not (center_view.is_center(note)
+                    and center_view.has_follower(note["time"], center_times, center_gap))
+
+    fence = center_fence if center_gap > 0. else None
     with post.playability_generation_phase():
         if flow.enabled():
-            report["reach"] = _reach_pass(view, index, cap)
-            report["collision"] = _collision_pass(view, index)
+            report["reach"] = _reach_pass(view, index, cap, can_place=fence)
+            report["collision"] = _collision_pass(view, index, can_place=fence)
             report["hard_overlap"] = enforce_overlaps(notes, index)
-            report["hard_direction"] = enforce_directions(notes, index)
+            report["hard_direction"] = enforce_directions(notes, index, can_place=fence)
             report["pattern_flow"] = flow.repair_patterns(notes, index, cap)
         else:
             report["direction"] = _direction_pass(view, index)
-            report["reach"] = _reach_pass(view, index, cap)
-            report["collision"] = _collision_pass(view, index)
+            report["reach"] = _reach_pass(view, index, cap, can_place=fence)
+            report["collision"] = _collision_pass(view, index, can_place=fence)
             report["repeated"] = _repeated_pass(view, index, rng)
             report["visibility"] = _visibility_pass(view, index)
             report["center"] = clear_center_view(notes, rng=rng, index=index)
             report["hard_overlap"] = enforce_overlaps(notes, index)
-            report["hard_direction"] = enforce_directions(notes, index)
-        from map_creation import v2_center_view as center_view
+            report["hard_direction"] = enforce_directions(notes, index, can_place=fence)
         center = report["center_view"] = center_view.enforce_center_view(notes, index)
         if center["moved"] or center["dropped"]:
             # Removing a center note can connect two swings that used to alternate.

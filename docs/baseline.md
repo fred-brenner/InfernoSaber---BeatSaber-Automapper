@@ -2614,3 +2614,45 @@ Local run receipts, per-band summaries and the exact serialized center check
 are under `../devin-artifacts/vision-hands-20261204/runs/` on the development
 machine. The human comparison uses the curated Standard difficulties; skips
 are listed by package and difficulty in the calibration output.
+
+## 2026-12-04 follow-up — center-view repair fencing
+
+The attribution prediction above was confirmed. Reach, collision and the main
+direction repair now share one onset snapshot that forbids moving any note
+into a blocking center cell (`v2_forward_postprocessing.repair_notes`); the
+pattern-flow style passes remain unfenced and the final guard still covers
+their output and every other residual. Re-running the same five songs at
+settings 5–8 with gap 0.4 s, margin 0 and weight 1.0 (arm `center-fenced`):
+
+| Arm | Guard checked / moved / dropped | Drop share | Exported notes | Blocking center notes | Decode |
+|---|---:|---:|---:|---:|---:|
+| Center only, unfenced | 988 / 757 / 231 (+7 recovery) | 0.80% | 28,859 | 0 | 20/20 |
+| Center fenced | 126 / 110 / 16 (+0 recovery) | 0.06% | 28,978 | 0 | 20/20 |
+| Control, center off | — | 0 | 29,042 | 940 | 20/20 |
+
+The guard-drop gate (≤0.5%) is now met with an order of magnitude to spare,
+exported note count is within −0.22% of the center-off control, and maximum
+forward-repair time per map halved (about 2.8 s to 1.36 s) because fewer
+late cascades need recovery. The remaining 126 guard cases come chiefly from
+the unfenced pattern-flow style passes; fencing those is optional future
+polish, not a gate issue. Reach or collision repairs that can only escape
+into a blocking center now report the residual instead, which is the
+intended visibility-over-cleanup precedence.
+
+The frozen flow fixtures keep clean hard audits and stay above both
+protected floors. Compared with the pre-fence goldens, reference distances
+improve (7.5569/5.8804 to 6.5716/5.6410) and fewer notes are dropped
+(567/493 to 581/497). Same-lane triples rise further in heeartbeeat (76 to
+102): center cells used to be escape columns that broke lane runs, so the
+fence keeps more notes in their lane. That is the accepted cost of the
+visibility rule. The goldens were regenerated after inspecting these
+counters; automated checks do not establish player approval.
+
+The doubles margin and cut-axis weight remain neutral: the margin overshoot
+above is a density-accounting problem, not a tuning problem. The density
+budget is denominated in events (`len(candidates)` in `density_fill`), so a
+promoted double is a free extra note outside the budget and any positive
+margin must overshoot. Human maps at matched NPS use 5–12% fewer events per
+second with 1.21–1.32 notes per event versus 1.12–1.18 generated. Making the
+budget count notes instead of events is the candidate redesign; it is
+undecided and unimplemented.

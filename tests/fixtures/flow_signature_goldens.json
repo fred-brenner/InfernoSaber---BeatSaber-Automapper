@@ -1,5 +1,5 @@
 {
-  "generated_with": "2026-12-04 center-view guard and bounded direction recovery",
+  "generated_with": "2026-12-04 center-view decode block, repair fencing, guard and bounded direction recovery",
   "config": "paired lanes-final settings at requested_nps 8 plus the 0.4 s center-view guard (see test module _PAIRED_RUN_CONFIG)",
   "tolerances": {
     "distance_epsilon": 0.5,
@@ -22,20 +22,20 @@
   },
   "fixtures": {
     "astronomia": {
-      "distance": 7.556937446703364,
+      "distance": 6.571568129653876,
       "counts": {
-        "notes": 567,
+        "notes": 581,
         "inner_y1_fast": 0,
         "inner_y1_terminal": 0,
-        "inner_y2_fast": 75,
-        "inner_y2_terminal": 3,
-        "top_horizontal": 12,
-        "top_horizontal_fast": 12,
-        "top_horizontal_terminal": 0,
-        "mid_horizontal_fast": 21,
-        "inner_top_horizontal_fast": 1,
-        "bottom_down_fast": 93,
-        "same_x_triples": 107
+        "inner_y2_fast": 76,
+        "inner_y2_terminal": 1,
+        "top_horizontal": 14,
+        "top_horizontal_fast": 13,
+        "top_horizontal_terminal": 1,
+        "mid_horizontal_fast": 13,
+        "inner_top_horizontal_fast": 3,
+        "bottom_down_fast": 98,
+        "same_x_triples": 88
       },
       "audits": {
         "directions": {
@@ -47,30 +47,30 @@
         }
       },
       "pattern_audit": {
-        "eligible": 567,
+        "eligible": 581,
         "center_middle": 0,
-        "horizontal": 51,
-        "unprepared_boundary": 16,
-        "upper_center_down": 1,
-        "top_horizontal": 12
+        "horizontal": 55,
+        "unprepared_boundary": 14,
+        "upper_center_down": 3,
+        "top_horizontal": 13
       },
-      "notes_out": 567
+      "notes_out": 581
     },
     "heeartbeeat": {
-      "distance": 5.880407342831033,
+      "distance": 5.640991045923349,
       "counts": {
-        "notes": 493,
+        "notes": 497,
         "inner_y1_fast": 0,
-        "inner_y1_terminal": 0,
-        "inner_y2_fast": 57,
-        "inner_y2_terminal": 2,
-        "top_horizontal": 8,
-        "top_horizontal_fast": 8,
+        "inner_y1_terminal": 6,
+        "inner_y2_fast": 64,
+        "inner_y2_terminal": 3,
+        "top_horizontal": 11,
+        "top_horizontal_fast": 11,
         "top_horizontal_terminal": 0,
-        "mid_horizontal_fast": 16,
-        "inner_top_horizontal_fast": 2,
-        "bottom_down_fast": 81,
-        "same_x_triples": 76
+        "mid_horizontal_fast": 8,
+        "inner_top_horizontal_fast": 7,
+        "bottom_down_fast": 74,
+        "same_x_triples": 102
       },
       "audits": {
         "directions": {
@@ -82,14 +82,14 @@
         }
       },
       "pattern_audit": {
-        "eligible": 493,
+        "eligible": 497,
         "center_middle": 0,
-        "horizontal": 36,
-        "unprepared_boundary": 11,
-        "upper_center_down": 1,
-        "top_horizontal": 8
+        "horizontal": 31,
+        "unprepared_boundary": 34,
+        "upper_center_down": 15,
+        "top_horizontal": 11
       },
-      "notes_out": 493
+      "notes_out": 497
     }
   }
 }

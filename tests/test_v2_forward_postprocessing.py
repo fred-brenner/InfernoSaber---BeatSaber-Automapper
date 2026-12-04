@@ -900,3 +900,79 @@ def test_repair_notes_reports_center_view_last(monkeypatch, pattern):
     assert "center_view" in out
     times = onset_times(notes)
     assert not any(is_center(note) and has_follower(note["time"], times, .4) for note in notes)
+
+
+@pytest.mark.parametrize("pattern", [False, True])
+def test_reach_pass_never_moves_into_blocking_center(monkeypatch, pattern):
+    """Every improving reach proposal for this off-side note is a blocking
+    center cell, so the note must keep its cell as a reported residual
+    instead of hiding in front of the +0.3 s follower."""
+    from map_creation.v2_forward_postprocessing import repair_notes
+    monkeypatch.setattr(config, "v2_pattern_flow", pattern)
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_center_view_gap_seconds", .4, raising=False)
+    notes = [_note(0, 0., 0, 3, 1, 2), _note(1, .3, 1, 3, 2, 1)]
+    out = repair_notes(notes, cap=lambda n: 9., rng=_ConstantDraw())
+    assert (notes[0]["x"], notes[0]["y"]) == (3, 1)
+    assert out["reach"]["unresolved"] >= 1
+
+
+def test_collision_pass_skips_blocking_center_escape():
+    """A conflict escape into a blocking center cell is not an escape: the
+    next free non-center cell must win even when the center is first."""
+    from map_creation.v2_forward_postprocessing import _collision_pass
+    from map_creation.v2_forward_clearance import LocalNoteIndex
+    from map_creation import v2_center_view as center_view
+    notes = [_note(0, 1., 0, 0, 1, 8), _note(1, 1.05, 1, 0, 1, 8)]
+    times = center_view.onset_times(notes)
+
+    def can_place(note):
+        return not (center_view.is_center(note)
+                    and center_view.has_follower(note["time"], times, .4))
+
+    stats = _collision_pass(notes, LocalNoteIndex(notes), can_place=can_place)
+    assert (notes[0]["x"], notes[0]["y"]) == (0, 0)
+    assert stats["changed"] == 1
+
+
+@pytest.mark.parametrize("pattern", [False, True])
+def test_repair_wires_center_fence_into_main_direction_pass(monkeypatch, pattern):
+    """The main direction repair gets the same center fence as the post-guard
+    recovery, so a flow repair cannot hide a note behind its follower."""
+    import map_creation.v2_forward_postprocessing as forward
+    monkeypatch.setattr(config, "v2_pattern_flow", pattern)
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_center_view_gap_seconds", .4, raising=False)
+    calls = []
+    real = forward.enforce_directions
+
+    def spy(notes, index, **kwargs):
+        calls.append(kwargs.get("can_place"))
+        return real(notes, index, **kwargs)
+
+    monkeypatch.setattr(forward, "enforce_directions", spy)
+    notes = [_note(0, 0., 0, 0, 1, 0), _note(1, .3, 1, 3, 1, 1)]
+    forward.repair_notes(notes, cap=lambda n: 9., rng=_ConstantDraw())
+    assert calls and all(call is not None for call in calls)
+    fence = calls[0]
+    assert not fence(_note(9, 0., 0, 1, 1, 0))
+    assert fence(_note(9, .3, 0, 1, 1, 0))
+    assert fence(_note(9, 0., 0, 0, 1, 0))
+
+
+def test_repair_direction_fence_disabled_with_center_view(monkeypatch):
+    """Gap zero keeps the legacy repair paths exactly as they were."""
+    import map_creation.v2_forward_postprocessing as forward
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_center_view_gap_seconds", 0., raising=False)
+    calls = []
+    real = forward.enforce_directions
+
+    def spy(notes, index, **kwargs):
+        calls.append(kwargs.get("can_place"))
+        return real(notes, index, **kwargs)
+
+    monkeypatch.setattr(forward, "enforce_directions", spy)
+    notes = [_note(0, 0., 0, 0, 1, 0), _note(1, .3, 1, 3, 1, 1)]
+    forward.repair_notes(notes, cap=lambda n: 9., rng=_ConstantDraw())
+    assert calls and all(call is None for call in calls)

@@ -902,7 +902,10 @@ before enabling a non-neutral timing or cut-axis setting.
 
 - `v2_center_view_gap_seconds = .4`: if a colored note from either hand
   follows within 0.4 s at a distinct onset, position decoding redraws a
-  middle-row center cell within the same hand. The forward path moves or
+  middle-row center cell within the same hand. Reach, collision and
+  direction repair share one lattice snapshot and cannot move a note into a
+  blocking center cell (`center_fenced` in their reports); unresolved reach
+  or collision residuals are reported instead. The forward path moves or
   drops any remaining blocking center notes and repairs newly adjacent
   swings without restoring a blocking placement. Expansion and emphasis
   reject additions that would create a block. Same-onset notes and chain
