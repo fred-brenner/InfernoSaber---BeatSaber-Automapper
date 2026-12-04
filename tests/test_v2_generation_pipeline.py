@@ -971,3 +971,38 @@ def test_timing_double_margin_promotes_counts_without_new_events(monkeypatch):
     assert (plain["counts"] == 1).all()
     assert (promoted["counts"] == 2).all()
     np.testing.assert_array_equal(plain["event_frames"], promoted["event_frames"])
+
+def test_position_decode_blocks_center_when_next_event_is_close(monkeypatch):
+    from map_creation.v2_pipeline import _positions_apply, _positions_begin, _positions_end
+
+    def make_run():
+        return SimpleNamespace(candidates=[{"time": 1., "count": 1}, {"time": 1.3, "count": 1}],
+                               options={"history_length": 4}, state={"notes": []}, raw={},
+                               result=SimpleNamespace(stages={}), sampling=False, factor=0.,
+                               rng=np.random.default_rng(0), temperature=0.)
+
+    red = np.array([[.1, 0, 0, 0, 0, 0, .8, 0, .1, 0, 0, 0, 0]], np.float32)
+    blue = np.zeros((1, 13), np.float32)
+    blue[0, 0] = 1
+    output = {"red": red, "blue": blue}
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_center_view_gap_seconds", .4, raising=False)
+    run = make_run()
+    _positions_begin(run)
+    for candidate in run.candidates:
+        _positions_apply(run, candidate, output)
+    first, second = run.state["notes"]
+    assert (first["x"], first["y"]) == (3, 1)
+    assert (second["x"], second["y"]) == (1, 1)
+    assert run.history[-2]["value"] == (8, 0)
+    _positions_end(run)
+    assert run.raw["center_view_blocked_events"] == 1
+
+    monkeypatch.setattr(config, "v2_center_view_gap_seconds", 0., raising=False)
+    run = make_run()
+    _positions_begin(run)
+    for candidate in run.candidates:
+        _positions_apply(run, candidate, output)
+    assert [(note["x"], note["y"]) for note in run.state["notes"]] == [(1, 1), (1, 1)]
+    _positions_end(run)
+    assert "center_view_blocked_events" not in run.raw

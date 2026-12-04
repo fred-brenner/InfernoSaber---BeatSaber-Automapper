@@ -273,6 +273,9 @@ v2_note_postprocessing_mode = "forward"  # "forward" bounded best-effort passes 
                                         # "search" restores the strict optimizer.
 v2_pattern_flow = True
 v2_pattern_obstacles = True
+# Middle-row center notes need this much time before the next note of either
+# hand; 0 disables the center-view decode block and guard.
+v2_center_view_gap_seconds = .4
 v2_hard_direction_policy = "repair"  # "repair" recuts/moves flagged notes; "drop" removes them directly
 v2_notes_onset_snap = True          # snap each note onto its nearest detected onset peak after
                                    # structural cleanup; bounded per note/hand, no model

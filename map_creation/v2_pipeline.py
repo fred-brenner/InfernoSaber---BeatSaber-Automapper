@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .v2_center_view import gap_seconds, has_follower, mask_positions
 from .v2_forward_obstacles import pattern_wall_candidates
 from .v2_timing_counts import double_margin, event_counts
 from tools.config import config
@@ -611,6 +612,11 @@ def _positions_begin(run):
     run.recovery_swaps = run.recovery_opportunities = 0
     run.recovery_alternatives = {}
     run.recovery_balanced = bool(getattr(config, "v2_playability_recovery_balanced", False))
+    run.center_gap = gap_seconds()
+    times = [candidate["time"] for candidate in run.candidates]
+    run.center_blocked = {time for time in times
+                          if run.center_gap > 0 and has_follower(time, times, run.center_gap)}
+    run.center_stats = {"blocked_events": 0, "fallbacks": 0}
 
 
 def _positions_inputs(run, candidate):
@@ -620,11 +626,19 @@ def _positions_inputs(run, candidate):
 
 def _positions_apply(run, candidate, output):
     """Decode one event's cells, apply single-hand recovery, update notes."""
+    blocked = candidate["time"] in run.center_blocked
+    if blocked:
+        output, fallbacks = mask_positions(output)
+        run.center_stats["blocked_events"] += 1
+        run.center_stats["fallbacks"] += fallbacks
+    biased = _biased(output, 13, 0 if run.sampling else run.factor, run.rng)
+    if blocked:
+        biased, fallbacks = mask_positions(biased)
+        run.center_stats["fallbacks"] += fallbacks
     if run.sampling:
-        pair = _decode_positions_sampled(_biased(output, 13, 0, run.rng), candidate["count"],
-                                         run.temperature, run.rng)
+        pair = _decode_positions_sampled(biased, candidate["count"], run.temperature, run.rng)
     else:
-        pair = _decode_positions(_biased(output, 13, run.factor, run.rng), candidate["count"])
+        pair = _decode_positions(biased, candidate["count"])
     if run.recovery and candidate["count"] == 1:
         hand = 0 if pair[0] else 1
         run.recovery_opportunities += int(candidate["time"] - run.last_hand_time[hand] < .25)
@@ -649,6 +663,9 @@ def _positions_apply(run, candidate, output):
 
 
 def _positions_end(run):
+    if run.center_gap > 0:
+        run.raw["center_view_blocked_events"] = run.center_stats["blocked_events"]
+        run.raw["center_view_decode_fallbacks"] = run.center_stats["fallbacks"]
     if run.recovery:
         run.raw["recovery_hand_swaps"] = run.recovery_swaps
         run.raw["recovery_policy"] = "deferred-balanced-v2" if run.recovery_balanced else "legacy"
