@@ -136,6 +136,21 @@ def test_timing_probe_records_fill_frames_for_each_call(song, timing_defaults, m
                 dump["candidates"], [[1., 100., 1.], [2., 200., 1.], [3., 300., 1.]])
 
 
+@pytest.mark.parametrize("enabled", [False, True])
+def test_timing_probe_handles_empty_input(song, timing_defaults, monkeypatch, tmp_path, enabled):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("V2_TIMING_PROBE_DIR", raising=False)
+    if enabled:
+        monkeypatch.setenv("V2_TIMING_PROBE_DIR", str(tmp_path))
+    post.postprocess_timing(song, beats([], []), None)
+    dumps = list(tmp_path.iterdir())
+    assert len(dumps) == int(enabled)
+    if enabled:
+        with np.load(dumps[0]) as dump:
+            assert dump["candidates"].shape == (0, 3)
+            assert dump["raw_frames"].size == dump["fill_frames"].size == 0
+
+
 @pytest.mark.parametrize("enabled, mode, count, expected, suppressed", [
     (True, "forward", 2, [1., 2., 3., 4., 5.], 1),
     (True, "forward", 1, [1., 1.5, 2., 2.5, 3., 3.5, 4., 4.5, 5.], 1),

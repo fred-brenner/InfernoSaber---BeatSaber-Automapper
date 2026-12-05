@@ -16,7 +16,7 @@ import numpy as np
 
 from .v2_center_view import CENTER_CATEGORIES, gap_seconds, has_follower, mask_positions
 from .v2_forward_obstacles import pattern_wall_candidates
-from .v2_timing_counts import double_gate, double_margin, event_counts
+from .v2_timing_counts import double_gate, double_margin, event_counts, forward_playability_enabled
 from tools.config import config
 from training.beat_models.contracts import CORE, FRAME_SECONDS, frame_conditions, intensity_inputs, timing_window
 from training.pipeline_v2.contracts import (build_inputs, expansion_occupancy_notes, index_state,
@@ -69,7 +69,7 @@ def _postprocess_intensity(song, shares, requested_nps):
     return adjusted, density, {**options, "requested_nps": float(requested_nps), "conditioning_nps": density}
 
 
-def infer_beats(song, requested_nps, predictors, batch_size=8, intensity=None):
+def infer_beats(song, requested_nps, predictors, batch_size=8, intensity=None, *, playability_mode=None):
     """Batch independent timing windows without reading any target arrays."""
     if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
         raise ValueError("V2 timing batch size must be a positive integer")
@@ -99,7 +99,7 @@ def infer_beats(song, requested_nps, predictors, batch_size=8, intensity=None):
             for row, start in enumerate(selected):
                 valid = min(CORE, frames - start)
                 probabilities[start:start + valid] = output[row, :valid]
-    counts = event_counts(probabilities, bias, double_margin(), double_gate())
+    counts = event_counts(probabilities, bias, double_margin(), double_gate(playability_mode))
     event_frames = np.flatnonzero(counts)
     return {"raw_intensity": raw_shares.copy(), "intensity": shares, "conditioning_nps": conditioning_nps,
             "conditions": conditions, "frame_probabilities": probabilities,
@@ -529,12 +529,7 @@ def variant_run(song, requested_nps, predictors, encoder, settings, vocabularies
         mode = getattr(config, "v2_note_postprocessing_mode", "search")
         if mode not in ("forward", "search"):
             raise ValueError(f"Unknown v2_note_postprocessing_mode: {mode}")
-        forward = (mode == "forward"
-                   and not getattr(config, "v2_cleanup_note_heuristics", True)
-                   and getattr(config, "v2_playability_enabled", False)
-                   and (getattr(config, "v2_playability_priority", False)
-                        or getattr(config, "v2_playability_reach", False)))
-        if forward:
+        if forward_playability_enabled():
             playability_mode = "forward"
             from . import v2_forward_postprocessing as forward_core
             from . import v2_forward_expansion as forward_late
@@ -618,14 +613,15 @@ def _beats_stage(run):
     """Intensity, timing and postprocessed candidates into ``run.state``."""
     _log(run.logger, "V2 intensity and timing")
     beats = infer_beats(run.song, run.requested_nps, run.predictors,
-                       getattr(config, "v2_timing_batch_size", 8), intensity=run.intensity)
+                       getattr(config, "v2_timing_batch_size", 8), intensity=run.intensity,
+                       playability_mode=run.playability_mode)
     beat_seconds = beats.pop("_stage_seconds")
     run.result.diagnostics["intensity_postprocessing"] = beats.pop("_intensity_postprocessing")
     run.state.update(beats, requested_nps=float(run.requested_nps),
                      multiplier_classes=len(run.vocabularies["multiplier"]))
     cleanup_started = perf_counter()
     candidates, diagnostics = run.postprocessors.postprocess_timing(
-        run.song, beats, run.audio_path, logger=run.logger)
+        run.song, {**beats, "_playability_mode": run.playability_mode}, run.audio_path, logger=run.logger)
     run.candidates = _candidates(run.song, candidates)
     run.state.update(raw_event_times=beats["event_times"], raw_event_frames=beats["event_frames"],
                      raw_counts=beats["counts"],
@@ -636,7 +632,7 @@ def _beats_stage(run):
         run.state["counts"][candidate["frame"]] = candidate["count"]
     margin = double_margin()
     bias = config.v2_timing_event_bias
-    gate = double_gate()
+    gate = double_gate(run.playability_mode)
     promoted_events = evidence_blocked = 0
     if margin:
         probabilities = beats["frame_probabilities"]

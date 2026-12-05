@@ -76,3 +76,8 @@ def test_double_gate_validates_only_when_active(monkeypatch, setting):
     monkeypatch.setattr(config, "v2_note_postprocessing_mode", "forward")
     monkeypatch.setattr(config, "v2_playability_enabled", False)
     assert double_gate() == (0., 0.)
+
+
+def test_ratio_gate_requires_nonzero_count_evidence():
+    row = np.array([1., 0., 0.])
+    assert fill_count(row, .2, gate=(.4, 0.)) == 1

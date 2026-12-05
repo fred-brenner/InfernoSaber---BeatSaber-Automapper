@@ -979,6 +979,49 @@ def test_timing_double_margin_promotes_counts_without_new_events(monkeypatch):
     np.testing.assert_array_equal(plain["counts"], blocked["counts"])
 
 
+@pytest.mark.parametrize("fallback", [None, "legacy_cleanup", "no_repair", "custom"])
+def test_timing_controls_follow_resolved_mode(monkeypatch, fallback):
+    from map_creation import v2_postprocessing as base
+    from map_creation.v2_pipeline import _beats_stage, variant_run
+
+    song, vocab = audio_song(), vocabulary()
+    predictors = dummy_predictors(vocab)
+
+    def timing(inputs):
+        values = np.zeros((len(inputs["audio"]), CORE, 3), np.float32)
+        values[...] = [.2, .45, .35]
+        return {"counts": values}
+
+    predictors["timing"] = timing
+    for key, value in {"v2_playability_enabled": True, "v2_note_postprocessing_mode": "forward",
+                       "v2_cleanup_note_heuristics": fallback == "legacy_cleanup",
+                       "v2_playability_priority": fallback != "no_repair",
+                       "v2_playability_reach": fallback != "no_repair",
+                       "v2_timing_event_bias": .3, "v2_timing_double_margin": .15,
+                       "v2_timing_double_mass_floor": .4, "map_filler_iters": 1,
+                       "max_speed": 20., "add_silence_flag": False}.items():
+        monkeypatch.setattr(config, key, value)
+    real_cleanup = base.postprocess_timing
+
+    def cleanup(song, beats, audio_path, logger=None):
+        return real_cleanup(song, beats, audio_path, logger=logger,
+                            skip=("bpm_alignment", "onset_snap", "start_end_fill", "max_gap_fill", "onset_coverage"))
+
+    monkeypatch.setattr(base, "postprocess_timing", cleanup)
+    hooks = SimpleNamespace(postprocess_timing=cleanup) if fallback == "custom" else None
+    run = variant_run(song, 4., predictors, lambda times: np.zeros((len(times), 16), np.float32),
+                      preparation_settings(), vocab, lighting_generator=lighting, postprocessors=hooks)
+    _beats_stage(run)
+    forward = fallback is None
+    assert run.playability_mode == ("forward" if forward else "search")
+    assert (run.state["raw_counts"] == (1 if forward else 2)).all()
+    report = run.result.diagnostics["timing_double_margin"]
+    events = len(run.state["raw_event_frames"])
+    assert report["promoted_events"] == (0 if forward else events)
+    assert report["evidence_blocked"] == (events if forward else 0)
+    assert bool(run.result.diagnostics["timing_postprocessing"]["subdivision_budget_checks"]) == forward
+
+
 def test_position_decode_blocks_center_when_next_event_is_close(monkeypatch):
     from map_creation.v2_pipeline import _positions_apply, _positions_begin, _positions_end
 

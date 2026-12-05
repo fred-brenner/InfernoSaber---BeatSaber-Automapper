@@ -35,7 +35,7 @@ from tempfile import NamedTemporaryFile
 
 import numpy as np
 
-from .v2_timing_counts import double_gate, double_margin, fill_count
+from .v2_timing_counts import double_gate, double_margin, fill_count, forward_playability_enabled
 
 from tools.config import config
 from tools.utils.numpy_shorts import get_factor_from_max_speed
@@ -287,6 +287,16 @@ _TIMING_STEPS = ("minimum_spacing", "high_difficulty_fill", "bpm_alignment", "on
                  "onset_coverage")
 
 
+def _write_timing_probe(probe_dir, candidates, probabilities, raw_frames, fill_frames):
+    directory = Path(probe_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="wb", dir=directory, suffix=".npz", delete=False) as dump:
+        np.savez(dump, candidates=np.asarray([(item["time"], item["frame"], item["count"])
+                                              for item in candidates]).reshape(-1, 3),
+                 probabilities=probabilities, raw_frames=np.asarray(raw_frames, dtype=np.intp),
+                 fill_frames=np.asarray(fill_frames, dtype=np.intp))
+
+
 def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
     """Apply legacy timing cleanup while carrying count labels through moves.
 
@@ -338,6 +348,8 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
     # No nonzero timing proposals means there is no anchor to fill. In
     # particular, requested zero density must remain empty.
     if not original:
+        if fill_frames is not None:
+            _write_timing_probe(probe_dir, [], probabilities, beats["event_frames"], fill_frames)
         return [], {**diagnostics, "events": 0, "retained_notes": 0, "merged_events": 0,
                     "gap_fill_source_used": None, "entry_blocked_windows": 0,
                     "start_fill_suppressed": 0, "onset_coverage_added": 0,
@@ -346,7 +358,8 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
     candidates = []
     spacing_removed, merged_events = 0, 0
     margin = double_margin()
-    gate = double_gate()
+    playability_mode = beats.get("_playability_mode")
+    gate = double_gate(playability_mode)
     double_margin_fill_promoted = double_margin_fill_evidence_blocked = 0
     if "minimum_spacing" in skip:
         candidates = [item.copy() for item in original]
@@ -450,8 +463,7 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                                 if config.add_silence_flag else [])
         return detected_silence
 
-    notes_budget = (config.v2_playability_enabled
-                    and config.v2_note_postprocessing_mode == "forward")
+    notes_budget = forward_playability_enabled(playability_mode)
 
     def over_subdivision_budget(stage):
         target = config.max_speed * 10 / 40 * candidates[-1]["time"] * config.add_beat_intensity / 100
@@ -586,13 +598,7 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                        double_margin_fill_evidence_blocked=double_margin_fill_evidence_blocked,
                        budget_suppressed_passes=sum(check["suppressed"] for check in budget_checks))
     if fill_frames is not None:
-        directory = Path(probe_dir)
-        directory.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(mode="wb", dir=directory, suffix=".npz", delete=False) as dump:
-            np.savez(dump, candidates=np.asarray([(item["time"], item["frame"], item["count"])
-                                                  for item in candidates]).reshape(-1, 3),
-                     probabilities=probabilities, raw_frames=np.asarray(beats["event_frames"], dtype=np.intp),
-                     fill_frames=np.asarray(fill_frames, dtype=np.intp))
+        _write_timing_probe(probe_dir, candidates, probabilities, beats["event_frames"], fill_frames)
     _report(logger, f"Timing cleanup: {len(original)} -> {len(candidates)} events")
     return candidates, diagnostics
 

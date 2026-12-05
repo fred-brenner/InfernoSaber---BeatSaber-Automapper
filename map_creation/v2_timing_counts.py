@@ -22,9 +22,21 @@ def double_margin():
     return _unit_config("v2_timing_double_margin")
 
 
-def double_gate():
+def forward_playability_enabled(playability_mode=None):
+    """Use the resolved mode for runs and built-in settings for standalone calls."""
+    if not config.v2_playability_enabled:
+        return False
+    if playability_mode is not None:
+        return playability_mode == "forward"
+    return (getattr(config, "v2_note_postprocessing_mode", "search") == "forward"
+            and not getattr(config, "v2_cleanup_note_heuristics", True)
+            and (getattr(config, "v2_playability_priority", False)
+                 or getattr(config, "v2_playability_reach", False)))
+
+
+def double_gate(playability_mode=None):
     """Evidence floors for margin promotions in playability-enabled forward maps."""
-    if not config.v2_playability_enabled or config.v2_note_postprocessing_mode != "forward":
+    if not forward_playability_enabled(playability_mode):
         return 0., 0.
     return (_unit_config("v2_timing_double_ratio_floor"), _unit_config("v2_timing_double_mass_floor"))
 
@@ -33,8 +45,11 @@ def _double_labels(p1, p2, margin, gate):
     if margin == 0. or gate == (0., 0.):
         return p2 + margin > p1
     ratio_floor, mass_floor = gate
-    return ((p2 > p1) | ((p2 + margin > p1) & (p2 >= mass_floor)
-                        & (p2 >= ratio_floor * (p1 + p2))))
+    evidence = p2 >= mass_floor
+    if ratio_floor:
+        mass = p1 + p2
+        evidence = evidence & (mass > 0.) & (p2 >= ratio_floor * mass)
+    return (p2 > p1) | ((p2 + margin > p1) & evidence)
 
 
 def event_counts(probabilities, bias, margin, gate=(0., 0.)):
