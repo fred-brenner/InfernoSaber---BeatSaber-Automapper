@@ -25,11 +25,13 @@ simultaneous other-hand notes (same occupancy model as ``calc_note_pos``).
 
 import bisect
 import math
+import os
 from pathlib import Path
 import random
 from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 
@@ -317,11 +319,15 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
     duration, bpm = float(base.metadata["duration"]), float(base.metadata["bpm"])
     frame_times = np.asarray(base.arrays["frame_times"])
     probabilities = np.asarray(beats["frame_probabilities"])
+    probe_dir = os.environ.get("V2_TIMING_PROBE_DIR")
+    fill_frames = [] if probe_dir else None
     original = [{"time": float(time), "frame": int(frame), "count": int(beats["counts"][frame])}
                 for frame, time in zip(beats["event_frames"], beats["event_times"])]
     operations = []
+    budget_checks = []
     diagnostics = {"raw_events": len(original), "raw_retained_notes": sum(item["count"] for item in original),
-                   "operations": operations, "skipped_steps": sorted(skip)}
+                   "operations": operations, "skipped_steps": sorted(skip),
+                   "subdivision_budget_checks": budget_checks}
 
     def record_operation(stage, previous, current, moved_times=0):
         operations.append({"stage": stage, "before_events": len(previous), "after_events": len(current),
@@ -335,7 +341,7 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
         return [], {**diagnostics, "events": 0, "retained_notes": 0, "merged_events": 0,
                     "gap_fill_source_used": None, "entry_blocked_windows": 0,
                     "start_fill_suppressed": 0, "onset_coverage_added": 0,
-                    "double_margin_fill_promoted": 0}
+                    "double_margin_fill_promoted": 0, "budget_suppressed_passes": 0}
     candidates = []
     spacing_removed, merged_events = 0, 0
     margin = double_margin()
@@ -377,6 +383,8 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                     candidates.append(counts[float(time)].copy())
                 else:
                     frame = int(np.argmin(abs(frame_times - time)))
+                    if fill_frames is not None:
+                        fill_frames.append(frame)
                     row = probabilities[frame]
                     count = fill_count(row, margin)
                     double_margin_fill_promoted += int(count == 2 and fill_count(row, 0.) == 1)
@@ -436,11 +444,27 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                                 if config.add_silence_flag else [])
         return detected_silence
 
+    notes_budget = (config.v2_playability_enabled
+                    and config.v2_note_postprocessing_mode == "forward")
+
+    def over_subdivision_budget(stage):
+        target = config.max_speed * 10 / 40 * candidates[-1]["time"] * config.add_beat_intensity / 100
+        if not notes_budget:
+            return len(candidates) > target
+        notes = sum(item["count"] for item in candidates)
+        suppressed = notes > target
+        budget_checks.append({"stage": stage, "notes_before": notes,
+                              "target": target, "suppressed": suppressed})
+        return suppressed
+
     iterations = max(0, int(config.map_filler_iters))
     if "high_difficulty_fill" not in skip:
         for pass_index, (threshold, index) in enumerate(((5.5 * 4, int(iterations / 2) + 1), (8 * 4, iterations - 1))):
             if candidates and iterations and config.max_speed >= threshold:
-                replace_times(f"high_difficulty_fill_{pass_index}",
+                stage = f"high_difficulty_fill_{pass_index}"
+                if notes_budget and over_subdivision_budget(stage):
+                    continue
+                replace_times(stage,
                               _filter_fill_times(times(), fill_map_times_scale(times(), min(iterations - 1, max(0, index))),
                                                  fill_blocked(), silent_spans=silent_spans(),
                                                  min_interval=min_interval))
@@ -477,9 +501,10 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
         replace_times("silence_removal", remove_silent_times(times(), silent_times))
     if "density_fill" not in skip:
         for index in range(iterations):
-            if not candidates or len(candidates) > config.max_speed * 10 / 40 * candidates[-1]["time"] * config.add_beat_intensity / 100:
+            stage = f"density_fill_{index}"
+            if not candidates or over_subdivision_budget(stage):
                 break
-            replace_times(f"density_fill_{index}",
+            replace_times(stage,
                           _filter_fill_times(times(), fill_map_times_scale(times(), index), fill_blocked(),
                                              silent_spans=silent_spans(), min_interval=min_interval))
     if candidates and "max_gap_fill" not in skip:
@@ -551,7 +576,16 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                        start_fill_suppressed=start_fill_suppressed,
                        onset_coverage_added=onset_coverage_added,
                        onset_coverage_loud_admitted=onset_coverage_loud_admitted,
-                       double_margin_fill_promoted=double_margin_fill_promoted)
+                       double_margin_fill_promoted=double_margin_fill_promoted,
+                       budget_suppressed_passes=sum(check["suppressed"] for check in budget_checks))
+    if fill_frames is not None:
+        directory = Path(probe_dir)
+        directory.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(mode="wb", dir=directory, suffix=".npz", delete=False) as dump:
+            np.savez(dump, candidates=np.asarray([(item["time"], item["frame"], item["count"])
+                                                  for item in candidates]).reshape(-1, 3),
+                     probabilities=probabilities, raw_frames=np.asarray(beats["event_frames"], dtype=np.intp),
+                     fill_frames=np.asarray(fill_frames, dtype=np.intp))
     _report(logger, f"Timing cleanup: {len(original)} -> {len(candidates)} events")
     return candidates, diagnostics
 

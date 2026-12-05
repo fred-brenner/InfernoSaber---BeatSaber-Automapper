@@ -92,6 +92,81 @@ def test_filler_uses_strongest_nonzero_class_at_nearest_frame(song, timing_defau
                     "before_retained_notes": 2, "after_retained_notes": 4, "moved_event_times": 0}
 
 
+def test_timing_probe_records_fill_frames_for_each_call(song, timing_defaults, monkeypatch, tmp_path):
+    monkeypatch.setenv("V2_TIMING_PROBE_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "map_filler_iters", 1)
+    monkeypatch.setattr(config, "max_speed", 20.)
+    monkeypatch.setattr(config, "add_beat_intensity", 100)
+    monkeypatch.setattr(config, "add_beat_max_bounds", [.1, .4, 3., 4.])
+    monkeypatch.setattr(config, "v2_fill_entry_delay_seconds", 0.)
+    monkeypatch.setattr(config, "min_beat_time", 1.1)
+    inputs = beats([1., 2., 3.], [1, 1, 1])
+    for _ in range(2):
+        candidates, _ = post.postprocess_timing(
+            song, inputs, "unused.egg", skip=("bpm_alignment", "max_gap_fill"))
+        assert [(item["time"], item["frame"], item["count"]) for item in candidates] == [
+            (1., 100, 1), (2., 200, 1), (3., 300, 1)]
+    files = sorted(tmp_path.glob("*.npz"))
+    assert len(files) == 2
+    assert len({path.name for path in files}) == 2
+    for path in files:
+        with np.load(path) as dump:
+            np.testing.assert_array_equal(dump["raw_frames"], [100, 200, 300])
+            np.testing.assert_array_equal(dump["fill_frames"], [200])
+            assert dump["probabilities"].shape == (1000, 3)
+            np.testing.assert_array_equal(
+                dump["candidates"], [[1., 100., 1.], [2., 200., 1.], [3., 300., 1.]])
+
+
+@pytest.mark.parametrize("enabled, mode, count, expected, suppressed", [
+    (True, "forward", 2, [1., 2., 3., 4., 5.], 1),
+    (True, "forward", 1, [1., 1.5, 2., 2.5, 3., 3.5, 4., 4.5, 5.], 1),
+    (False, "forward", 2, [1., 1.5, 2., 2.5, 3., 3.5, 4., 4.5, 5.], 0),
+    (True, "search", 2, [1., 1.5, 2., 2.5, 3., 3.5, 4., 4.5, 5.], 0),
+])
+def test_subdivision_budget(song, timing_defaults, monkeypatch, enabled, mode, count, expected, suppressed):
+    monkeypatch.setattr(config, "v2_playability_enabled", enabled)
+    monkeypatch.setattr(config, "v2_note_postprocessing_mode", mode)
+    monkeypatch.setattr(config, "map_filler_iters", 2)
+    monkeypatch.setattr(config, "max_speed", 4.)
+    monkeypatch.setattr(config, "add_beat_intensity", 100)
+    monkeypatch.setattr(config, "add_beat_max_bounds", [.1, .4, 3., 4.])
+    monkeypatch.setattr(config, "v2_fill_entry_delay_seconds", 0.)
+    anchors = [1., 2., 3., 4., 5.]
+    candidates, report = post.postprocess_timing(
+        song, beats(anchors, [count] * 5), "unused.egg",
+        skip=("bpm_alignment", "max_gap_fill"))
+    assert [item["time"] for item in candidates] == expected
+    assert [item["count"] for item in candidates if item["time"] in anchors] == [count] * 5
+    assert report.get("budget_suppressed_passes", 0) == suppressed
+    if enabled and mode == "forward":
+        assert report["subdivision_budget_checks"][0] == {
+            "stage": "density_fill_0", "notes_before": 5 * count, "target": 5., "suppressed": count == 2}
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_high_difficulty_budget(song, timing_defaults, monkeypatch, enabled):
+    monkeypatch.setattr(config, "v2_playability_enabled", enabled)
+    monkeypatch.setattr(config, "v2_note_postprocessing_mode", "forward")
+    monkeypatch.setattr(config, "map_filler_iters", 2)
+    monkeypatch.setattr(config, "max_speed", 40.)
+    monkeypatch.setattr(config, "add_beat_intensity", 100)
+    monkeypatch.setattr(config, "add_beat_max_bounds", [.1, .4, 3., 4.])
+    monkeypatch.setattr(config, "v2_fill_entry_delay_seconds", 0.)
+    anchors = [1. + i * .12 for i in range(51)]
+    candidates, report = post.postprocess_timing(
+        song, beats(anchors, [2] * len(anchors)), "unused.egg",
+        skip=("bpm_alignment", "max_gap_fill", "density_fill"))
+    stages = [item["stage"] for item in report["operations"] if item["stage"].startswith("high_difficulty_fill")]
+    if enabled:
+        assert [item["time"] for item in candidates] == anchors
+        assert not stages
+        assert report["budget_suppressed_passes"] == 2
+    else:
+        assert len(candidates) > len(anchors)
+        assert stages == ["high_difficulty_fill_0", "high_difficulty_fill_1"]
+
+
 def test_timing_diagnostics_record_alignment_and_silence_steps(song, timing_defaults, monkeypatch):
     monkeypatch.setattr(config, "add_silence_flag", True)
     monkeypatch.setattr(post, "_legacy_timing_features", lambda _: (np.zeros((100, 24)), np.zeros((100, 24)), [2.]))
