@@ -2721,3 +2721,133 @@ for resolved search mode, ratio gating on empty evidence and empty probe dumps,
 Local receipts, skips from the human corpus, exact metrics and probability
 deciles are in `../devin-artifacts/vision-hands-20261204/` under
 `runs/nb*/`, `nb-reference.json` and `gate-evidence.md`.
+
+## 2026-12-05 — accent doubles and shared fast swings calibration
+
+The paired experiment used the same five December songs, fresh neutral controls,
+gap 0.4 s, margin 0, cut-axis weight 1, and library export disabled. Settings
+5–8 produced 20 charts per high-speed arm; settings 3–4 produced 10 charts per
+low-speed arm. The `.08` fraction was bracketed once by `.04` and `.12` after it
+missed. All ZIPs opened, every expected chart decoded with nonzero notes, and
+the minute-scale arm times are consistent with the existing harness: `nb00`
+also took 65.0 s because each song's difficulties share one batched decode.
+
+Counting follows the pinned coordination probe: 20 ms onset groups, exact
+two-hand pairs within 1 µs, no dots or stacks in movement comparisons, and a
+0.20 s preceding same-hand gap for fast pairs. Shared-onset shares below are
+chart medians, matching the earlier doubles calibration; pooled values are in
+the machine-readable evidence. Comparisons use the fresh `ab-control`, not the
+December `nb00` build.
+
+### Timing lever
+
+| Arm | Promoted / unserved swaps | 3–5 NPS shared onsets | 5–7 NPS | 7+ NPS |
+|---|---:|---:|---:|---:|
+| Human median | — | 19.9% | 17.1% | 15.2% |
+| `ab-control` | 0 / 0 | 6.5% | 11.7% | 13.9% |
+| `ab-accent04` | 676 / 1,213 | 9.2% | 14.5% | 19.0% |
+| `ab-accent08` | 834 / 1,055 | 11.1% | 16.0% | 19.5% |
+| `ab-accent12` | 834 / 1,055 | 10.8% | 16.0% | 20.0% |
+| `ab-combined08` | 834 / 1,055 | 11.2% | 16.5% | 19.4% |
+
+The exchange conserved timing notes exactly in every active arm (26,973 before
+and after across the 20 high-speed charts). Fractions `.08` and `.12` produced
+identical swap counts: the donor/protection constraints, not the configured
+cap, already bind at `.08`. Exact versus split two-note two-hand groups by
+observed band were:
+
+| Arm | 3–5 exact / split | 5–7 exact / split | 7+ exact / split |
+|---|---:|---:|---:|
+| `ab-control` | 104 / 1 | 1,207 / 31 | 1,278 / 75 |
+| `ab-accent04` | 142 / 2 | 1,442 / 28 | 1,585 / 64 |
+| `ab-accent08` | 168 / 1 | 1,682 / 30 | 1,412 / 71 |
+| `ab-accent12` | 165 / 3 | 1,528 / 27 | 1,640 / 63 |
+| `ab-movement` | 98 / 4 | 1,232 / 36 | 1,329 / 78 |
+| `ab-combined08` | 172 / 3 | 1,568 / 27 | 1,594 / 74 |
+| `ab-control-low` | 144 / 0 | 260 / 6 | — |
+| `ab-combined08-low` | 339 / 1 | 336 / 5 | — |
+
+No accent fraction met the ±3-point chart-median target in the measurable
+bands: the 5–7 band was inside the target, but 7+ overshot human by +3.8,
++4.3 and +4.9 points at `.04`, `.08` and `.12` respectively. On the pooled
+statistic the 7+ arms were inside the human band, but that does not change the
+release outcome because the low-speed coverage and paired-density gates below
+still fail.
+
+The low-speed extension is insufficient for a 3–5 NPS default decision:
+`ab-control-low` contributed only 6 measured 3–5 NPS charts across 4 songs,
+short of the required 10 charts across 5 songs. In that insufficient sample,
+the combined low-speed arm's chart-median shared-onset share was 7.3% versus
+19.9% human. Out-of-band charts were not counted as evidence.
+
+### Movement lever
+
+At 7+ NPS, the human chart-level upper quartile for same-vertical fast doubles
+was 50.0%. The principal gate is the chart-median share among directed exact
+fast doubles:
+
+| Arm | Fast directed doubles | Both up / both down | Same-vertical chart median | Same-vertical rate/min |
+|---|---:|---:|---:|---:|
+| Human | 861 | 151 / 113 | 35.4% | 6.31 |
+| `ab-control` | 508 | 54 / 46 | 19.1% | 3.90 |
+| `ab-movement` | 521 | 58 / 62 | 20.2% | 4.68 |
+| `ab-accent08` | 604 | 62 / 54 | 17.4% | 5.07 |
+| `ab-combined08` | 615 | 74 / 72 | 23.3% | 5.69 |
+
+Versus the same timing lattice, movement alone lifted the 7+ chart median by
+only 1.1 points, short of the required 3. With accent doubles it lifted the
+median by 5.9 points and stayed far below the human upper quartile. Median
+paired per-chart shifts were +4.1 and +3.7 points respectively, so the
+movement-only verdict is sensitive to whether the gate is read as a shift in
+arm medians or as a paired median; the written gate uses the former. At 5–7
+NPS the same-arm medians rose from 17.4% to 29.6% without accent and from
+25.3% to 35.7% with accent. Exact same-arrow share did not improve at 7+:
+human/control/movement/accent/combined medians were 38.5%, 24.7%, 23.5%,
+24.9% and 24.7%.
+
+The pass remains highly selective. In `ab-movement` it saw 849 eligible pairs,
+with 193 already matched, 41 recut and 615 without a legal pair; 37 of the 41
+recuts survived export. In `ab-combined08` it saw 1,036 eligible pairs, with
+252 already matched, 64 recut and 720 without a legal pair; 58 of the 64
+recuts survived export. The low-speed combined arm recut none.
+
+### Density, safety and signatures
+
+Paired exported-note changes, grouped by the corresponding control chart's
+baseline NPS band (3–5 / 5–7 / 7+), were:
+
+| Comparison | Paired note delta by baseline band |
+|---|---:|
+| `ab-accent04` − `ab-control` | +18 / +22 / +107 |
+| `ab-accent08` − `ab-control` | +20 / −64 / +82 |
+| `ab-accent12` − `ab-control` | +5 / 0 / +123 |
+| `ab-movement` − `ab-control` | −2 / −30 / +18 |
+| `ab-combined08` − `ab-control` | +12 / −23 / +105 |
+| `ab-combined08-low` − `ab-control-low` | −30 / −14 / — |
+
+Every high-speed active arm therefore misses the strict no-growth gate in at
+least one baseline band, even when the whole-arm total is lower. All 140
+generated charts decoded. Serialized center, same-hand flow, fast-counter and
+overlap audits were zero in every arm. Center plus recovery drops remained far
+below the 0.5% gate: 0.051% control, 0.059–0.077% high-speed active arms,
+0.121% low control and 0.155% low combined. Final hard-audit drops were zero.
+
+Positions and times are mechanism-invariant for the movement pass, but the
+strict no-worse signature caveat is not cleanly satisfied. Paired 7+ median
+shifts for movement alone were M1 lateral load +0.006, M3 divergence +0.011
+and M4 interference +8.18 severity/minute; with accent they were +0.016,
++0.022 and +2.70. These are small and remain far below the human high-speed
+interference scale, but they are not uniformly neutral.
+
+**Decision: both levers stay opt-in and off.** `v2_accent_double_fraction`
+stays 0 and `v2_shared_fast_swings` stays false. No combined `.04`/`.12` arm
+was generated because no accent-only bracket qualified; `.08` already reaches
+the mechanism's donor-limited swap count. There is no default activation, no
+cut-axis unblocking, and no release push from this evidence. No fresh playtest
+was performed in this round; automated validation is not player approval.
+
+WSL CPU verification passed 2,287 non-comparison tests (12 deselected) and
+both frozen flow-signature comparisons. Machine-readable metrics, per-band
+tables, package paths and receipts are in
+`../devin-artifacts/vision-hands-20261204/ab_analysis.json`,
+`ab_analysis.md`, and `runs/ab-*/`.

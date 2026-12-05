@@ -957,6 +957,40 @@ for the measured thinning. No tested margin met the per-band targets; the
 margin and both evidence floors stay at zero, and the cut-axis weight stays
 at one.
 
+### Accent doubles and shared fast swings (2026-12-05)
+
+These experimental controls apply only to resolved forward playability runs
+outside Single Mode. They do not change v1, search mode, model-selected audio
+frames, hand assignments, or the notes-denominated density budget.
+
+- `v2_accent_double_fraction = 0.`: a positive finite fraction promotes strong
+  onset-matched single events to two-hand doubles by spending weaker
+  subdivision-fill singles nearby. The exchange protects model/coverage and
+  structural events, section endpoints, silence/entry intervals and live gap
+  limits, spaces new doubles by musical time, and conserves the timing note
+  count exactly. Promoted pairs carry a candidate marker through decoding; when
+  both hands survive normalization, onset snapping keeps them on that shared
+  anchor while unrelated notes still snap. `timing_postprocessing.accent_doubles`
+  reports eligible, promoted, unserved and removed donor counts plus the
+  before/after timing note totals.
+- `v2_shared_fast_swings = False`: when enabled, exact-time unstacked directed
+  fast doubles can be recut to matching vertical pairs (`0/0` or `1/1`). The
+  pass requires unambiguous directed predecessors and successors, permits at
+  most one 45-degree step per hand, checks physical clearance, flow/counter
+  legality on both edges, speed-cap arrivals, forbidden cuts and every local
+  style-cost component, and commits both arrows atomically. Positions, times,
+  hands, note count and RNG use are unchanged. `shared_swings` reports eligible,
+  already matched, recut and no-legal-pair counts; exported packages must be
+  decoded independently before counting a recut as surviving.
+
+Both controls remain off. The paired CPU calibration increased shared onsets
+but missed the release gates: insufficient 3–5 NPS coverage, high-speed shared
+onsets above the chart-median target band, paired note growth in at least one
+baseline band, and only a 1.1-point fast same-vertical lift for movement alone.
+See the
+[accent/shared-swing calibration](baseline.md#2026-12-05--accent-doubles-and-shared-fast-swings-calibration)
+before enabling either control experimentally.
+
 ## Packages and diagnostics
 
 Default output remains Beat Saber **3.2.0**: notes, bombs, walls, basic lighting,
