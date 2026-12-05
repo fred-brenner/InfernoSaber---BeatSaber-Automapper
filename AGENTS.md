@@ -25,8 +25,9 @@ learned expansion (`map_creation/v2_note_emphasis.py`, gated by
 `emphasize_beats_flag`/`single_notes_only_flag`), the retained
 encoder, and exclusive v1 `fav_15` lighting; GPU remains the training runtime.
 The v2 center-view rule prevents middle-row center notes before close
-followers in forward generation. Optional timing doubles and soft cut-axis
-coupling keep existing timing events and do not add hand balancing.
+followers in forward generation. Forward subdivision fills budget notes,
+not onsets, when playability is on. Optional timing doubles and soft cut-axis
+coupling do not add model timing events or hand balancing.
 The five v1 presets remain selectable legacy options in the app and CLI
 (`fav_15`, `pp3_15`, `easy_15`, `hard_15`, `expert_15`); a v1 selection
 downloads its model folder on demand and runs the unchanged legacy pipeline

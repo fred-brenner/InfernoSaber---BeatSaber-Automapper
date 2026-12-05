@@ -2648,11 +2648,76 @@ fence keeps more notes in their lane. That is the accepted cost of the
 visibility rule. The goldens were regenerated after inspecting these
 counters; automated checks do not establish player approval.
 
-The doubles margin and cut-axis weight remain neutral: the margin overshoot
-above is a density-accounting problem, not a tuning problem. The density
-budget is denominated in events (`len(candidates)` in `density_fill`), so a
-promoted double is a free extra note outside the budget and any positive
-margin must overshoot. Human maps at matched NPS use 5–12% fewer events per
-second with 1.21–1.32 notes per event versus 1.12–1.18 generated. Making the
-budget count notes instead of events is the candidate redesign; it is
-undecided and unimplemented.
+In this calibration, the density budget counted events: a promoted double
+added a note without consuming additional budget. Human maps at matched NPS
+used 5–12% fewer events per second with 1.21–1.32 notes per event versus
+1.12–1.18 generated. The next calibration changes the budget and separately
+tests whether model evidence can prevent the earlier fill overshoot.
+
+## 2026-12-05 — notes budget and doubles calibration
+
+Five December songs at settings 5–8, the same curated human corpus and
+onset grouping as the December 4 comparison, gap 0.4 s, cut-axis weight 1.
+The forward subdivision budget uses the same numeric threshold as before,
+but counts notes. It covers the high-difficulty and ordinary density passes,
+not structural fills. Suppression is recorded as skipped passes, not a
+counterfactual midpoint total: a skipped pass does not compute its inserts.
+
+At margin 0 (`nb00`), the revised budget reduced exported notes from 29,042
+to 27,205 (−6.3%) versus the December control, and pooled onsets per second
+from 6.26 to 5.84 (−6.7%). At the same center-view settings, the preceding
+`center-fenced` result had 28,978 notes. The neutral notes budget suppressed
+16 passes and is active in forward playability.
+
+The 20 opt-in timing dumps recorded 15,473 raw model decisions and 14,013
+actual fill count decisions. Median absolute `P2` was 0.1295 at raw events
+and 0.00026 at fills. For a simulated margin of 0.05 on those frames, an
+absolute floor of 0.20 preserved all 403 model promotions and admitted just
+5 of 10,854 fill promotions. A ratio-only floor of 0.45 admitted 55 fill
+promotions while keeping 401 raw promotions. The sweep used an absolute
+`P2` floor of 0.20 and no ratio floor; it does not change natural doubles.
+
+| Arm (margin) | 3–5 NPS doubles | 5–7 NPS doubles | 7+ NPS doubles | Exported notes | Actual promotions, raw / fill | Center drop share |
+|---|---:|---:|---:|---:|---:|---:|
+| Human median | 19.88% | 17.09% | 15.20% | — | — | — |
+| Dec. 4 control | 8.70% | 10.94% | 12.59% | 29,042 | 0 / 0 | center off |
+| `nb00` (0) | 6.25% | 11.79% | 14.09% | 27,205 | 0 / 0 | 0.110% |
+| `nb05` (0.05) | 7.84% | 13.31% | 15.19% | 27,193 | 403 / 5 | 0.103% |
+| `nb10` (0.10) | 9.70% | 14.30% | 17.11% | 26,832 | 841 / 6 | 0.086% |
+| `nb15` (0.15) | 10.92% | 15.31% | 18.09% | 26,753 | 1,168 / 11 | 0.097% |
+| `nb20` (0.20) | 12.56% | 17.71% | 18.37% | 26,885 | 1,403 / 12 | 0.097% |
+
+All 100 charts across the five notes-budget arms decoded. Serialized center,
+direction and overlap audits were clean, with no final hard-audit drops.
+The center guard and recovery drops remained under 0.5% in every arm.
+
+| Arm | Change in notes by observed NPS band (3–5 / 5–7 / 7+) | Change on the same charts, grouped by control NPS band |
+|---|---:|---:|
+| `nb00` | +961 / +3,264 / −6,062 | −10 / −277 / −1,550 |
+| `nb05` | +995 / +1,902 / −4,746 | −4 / −220 / −1,625 |
+| `nb10` | +981 / +2,542 / −5,733 | +21 / −120 / −2,111 |
+| `nb15` | +1,011 / +2,337 / −5,637 | +28 / −97 / −2,220 |
+| `nb20` | +1,035 / +2,355 / −5,547 | +33 / −48 / −2,142 |
+
+Charts moved into lower bands as they thinned: the control had 1/8/11
+charts in the three bands, versus 2/10/8 at margin 0 and 2/9/9 at positive
+margins. Observed-band totals therefore rose in the lower bands despite
+fewer notes overall. The paired column distinguishes that migration from
+actual note changes on the same charts.
+
+**Decision: no promotion default.** No arm met the ±3 percentage point
+target in all bands. `nb20` had the smallest worst-band miss, but the
+3–5 NPS median still missed by 7.32 points (only two generated charts),
+the 7+ band overshot by 3.17 points, and the matched 3–5 NPS chart gained
+33 notes. Margin and both evidence floors stay at 0, cut-axis weight stays
+at 1, and the cut-axis sweep remains blocked. No hand balancing was added.
+Automated checks do not establish player approval.
+
+WSL CPU verification passed 2,245 non-comparison tests and both frozen
+flow-signature comparisons on the calibration revision. After the review fixes
+for resolved search mode, ratio gating on empty evidence and empty probe dumps,
+282 targeted timing and generation tests passed. No goldens changed.
+
+Local receipts, skips from the human corpus, exact metrics and probability
+deciles are in `../devin-artifacts/vision-hands-20261204/` under
+`runs/nb*/`, `nb-reference.json` and `gate-evidence.md`.

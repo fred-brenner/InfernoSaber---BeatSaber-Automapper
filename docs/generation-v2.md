@@ -914,8 +914,13 @@ before enabling a non-neutral timing or cut-axis setting.
   but does not guarantee the final invariant.
 - `v2_timing_double_margin = 0.`: a positive value promotes an already
   selected single when the two-note probability plus the margin exceeds
-  the one-note probability. Timing fills use the same comparison. No timing
-  events are added by the margin; zero preserves the original counts.
+  the one-note probability. In playability-enabled forward mode, model and
+  fill count decisions can also require minimum absolute `P2`
+  (`v2_timing_double_mass_floor`) and relative `P2 / (P1 + P2)`
+  (`v2_timing_double_ratio_floor`) evidence. The floors never demote natural
+  doubles; a zero margin preserves the original counts and the margin
+  never changes which frames the model selects. Positive margin with both
+  floors at zero is the old ungated behavior, which overpromotes fills.
 - `v2_arrow_cross_axis_weight = 1.` and `v2_arrow_pair_window_seconds = .25`:
   a weight below one makes a cardinal vertical/horizontal pair less likely
   when decoding a double or a single near the latest opposite-hand note.
@@ -924,12 +929,33 @@ before enabling a non-neutral timing or cut-axis setting.
 
 `raw_decisions` includes `center_view_blocked_events`, `center_view_redraws`,
 `center_view_decode_fallbacks`, and `arrow_cross_axis_weighted` when their
-respective controls are active. `timing_double_margin.promoted_events` counts
-raw model promotions; `timing_postprocessing.double_margin_fill_promoted`
-counts timing-fill promotions. `forward_postprocessing.center_view` records
+respective controls are active. `timing_double_margin` counts model decisions
+in `promoted_events` and `evidence_blocked`; `timing_postprocessing` counts
+fill decisions in `double_margin_fill_promoted` and
+`double_margin_fill_evidence_blocked` before later merges or removals.
+`forward_postprocessing.center_view` records
 checked, moved and dropped notes plus any bounded overlap/direction recovery.
 Expansion validation reports `center_view_skipped`; emphasis reports
 `note_emphasis.rejected.center_view`.
+
+### Notes-denominated subdivision fill (2026-12-05)
+
+With playability enabled in forward mode, both the high-difficulty and
+ordinary density fills count notes instead of onsets toward the same,
+unscaled density target. A double counts as two. Before each eligible pass,
+the pipeline compares the current note total to the target based on the last
+candidate time. If the total exceeds the target, it skips the pass; equality
+still permits the whole pass. This is a pre-pass threshold, not a map-wide
+cap. Start/end fill, max-gap fill and onset coverage keep their eligibility
+rules. Search and playability-off retain the original fill budgets.
+
+`timing_postprocessing.subdivision_budget_checks` records the note total,
+target and result for each checked pass; `budget_suppressed_passes` counts
+those skipped due to the notes budget. See the
+[CPU calibration](baseline.md#2026-12-05--notes-budget-and-doubles-calibration)
+for the measured thinning. No tested margin met the per-band targets; the
+margin and both evidence floors stay at zero, and the cut-axis weight stays
+at one.
 
 ## Packages and diagnostics
 
