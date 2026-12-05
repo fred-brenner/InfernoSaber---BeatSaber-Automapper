@@ -96,6 +96,10 @@ v2_timing_event_bias = 0.3
 v2_timing_double_margin = 0.
 v2_timing_double_ratio_floor = 0.  # minimum P2 / (P1 + P2) for promotion
 v2_timing_double_mass_floor = 0.  # minimum absolute P2 for promotion
+# Note-neutral accent doubles: strong detected onsets on existing singles become
+# doubles by spending one nearby weak subdivision fill each; chart-wide cap as a
+# fraction of pre-exchange events. 0 disables; inactive in Single Mode.
+v2_accent_double_fraction = 0.
 
 # select song metadata search mode
 enable_auto_metadata = True  # if True, tries to get song metadata from song name

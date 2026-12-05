@@ -35,6 +35,8 @@ from tempfile import NamedTemporaryFile
 
 import numpy as np
 
+from .v2_accent_doubles import (COVERAGE, MODEL, STRUCTURAL, SUBDIVISION,
+                                    accent_fraction, exchange as accent_exchange)
 from .v2_timing_counts import double_gate, double_margin, fill_count, forward_playability_enabled
 
 from tools.config import config
@@ -184,6 +186,9 @@ def _merge_candidates(candidates, duration):
         candidate = {**candidate, "time": time, "count": min(2, max(1, int(candidate["count"])))}
         if merged and time - merged[-1]["time"] <= config.min_time_diff + 1e-9:
             merged[-1]["count"] = max(merged[-1]["count"], candidate["count"])
+            if "_accent_origin" in merged[-1] or "_accent_origin" in candidate:
+                merged[-1]["_accent_origin"] = (merged[-1].get("_accent_origin", 0)
+                                                | candidate.get("_accent_origin", 0))
         else:
             merged.append(candidate)
     return merged
@@ -331,7 +336,11 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
     probabilities = np.asarray(beats["frame_probabilities"])
     probe_dir = os.environ.get("V2_TIMING_PROBE_DIR")
     fill_frames = [] if probe_dir else None
-    original = [{"time": float(time), "frame": int(frame), "count": int(beats["counts"][frame])}
+    playability_mode = beats.get("_playability_mode")
+    fraction = accent_fraction(playability_mode)
+    marking = fraction > 0 and audio_path is not None
+    original = [{**{"time": float(time), "frame": int(frame), "count": int(beats["counts"][frame])},
+                 **({"_accent_origin": MODEL} if marking else {})}
                 for frame, time in zip(beats["event_frames"], beats["event_times"])]
     operations = []
     budget_checks = []
@@ -358,7 +367,6 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
     candidates = []
     spacing_removed, merged_events = 0, 0
     margin = double_margin()
-    playability_mode = beats.get("_playability_mode")
     gate = double_gate(playability_mode)
     double_margin_fill_promoted = double_margin_fill_evidence_blocked = 0
     if "minimum_spacing" in skip:
@@ -369,10 +377,14 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                 candidates.append(candidate.copy())
             elif candidate["time"] - candidates[-1]["time"] <= config.min_time_diff + 1e-9:
                 candidates[-1]["count"] = max(candidates[-1]["count"], candidate["count"])
+                if marking:
+                    candidates[-1]["_accent_origin"] |= candidate.get("_accent_origin", 0)
                 merged_events += 1
             else:
                 spacing_removed += 1
         record_operation("minimum_spacing", original, candidates)
+    post_spacing_times = (np.sort(np.asarray([item["time"] for item in candidates], np.float64))
+                          if marking and candidates else np.empty(0))
     features = None
 
     def legacy_features():
@@ -407,7 +419,15 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                             double_margin_fill_promoted += 1
                         elif gate != (0., 0.) and fill_count(row, margin) == 2:
                             double_margin_fill_evidence_blocked += 1
-                    candidates.append({"time": float(time), "frame": frame, "count": count})
+                    inserted = {"time": float(time), "frame": frame, "count": count}
+                    if marking:
+                        if stage.startswith(("high_difficulty_fill", "density_fill")):
+                            inserted["_accent_origin"] = SUBDIVISION
+                        elif stage == "onset_coverage":
+                            inserted["_accent_origin"] = COVERAGE
+                        else:
+                            inserted["_accent_origin"] = STRUCTURAL
+                    candidates.append(inserted)
         if drop_zero:
             candidates = [item for item in candidates if item["time"] > 0]
         before = len(candidates)
@@ -556,11 +576,19 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                 replace_times("max_gap_fill", np.sort(np.r_[current, inserted]))
     if candidates and align:
         replace_times("final_bpm_alignment", align_beats_on_bpm(times(), bpm), moving=True)
+    onset_peaks_cache = None
+
+    def onset_peaks():
+        nonlocal onset_peaks_cache
+        if onset_peaks_cache is None:
+            onset_peaks_cache = _detect_onset_peaks(audio_path)
+        return onset_peaks_cache
+
     onset_coverage_added = 0
     onset_coverage_loud_admitted = 0
     if candidates and "onset_coverage" not in skip \
             and getattr(config, "v2_onset_fill_flag", False) and audio_path is not None:
-        peaks, strengths, loudness = _detect_onset_peaks(audio_path)
+        peaks, strengths, loudness = onset_peaks()
         if len(peaks):
             quantile = min(max(float(getattr(config, "v2_onset_fill_strength_quantile", .5) or 0.), 0.), 1.)
             admitted = strengths >= np.quantile(strengths, quantile)
@@ -586,6 +614,45 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
             if len(kept):
                 onset_coverage_added = len(kept)
                 replace_times("onset_coverage", np.sort(np.r_[current, kept]))
+    if marking and candidates:
+        pause = float(getattr(config, "v2_fill_entry_pause_beats", 4.0) or 0.) * 60. / bpm
+        delay = float(getattr(config, "v2_fill_entry_delay_seconds", 0.) or 0.)
+        entry_min_notes = int(getattr(config, "v2_fill_entry_min_notes", 0) or 0)
+        windows = []
+        for lattice in (post_spacing_times, times()):
+            if len(lattice):
+                entries = _section_entries(lattice, pause) if pause > 0 else lattice[:1]
+                windows.extend(_blocked_intervals(entries, delay, lattice, entry_min_notes))
+        try:
+            peaks, strengths, _loudness = onset_peaks()
+        except Exception:
+            peaks = None
+        before_events = len(candidates)
+        before_notes = sum(item["count"] for item in candidates)
+        if peaks is None:
+            diagnostics["accent_doubles"] = {"eligible": 0, "promoted": 0, "unserved": 0,
+                                             "removed_subdivision_singles": 0,
+                                             "timing_notes_before": before_notes,
+                                             "timing_notes_after": before_notes,
+                                             "reason": "audio analysis failed"}
+        else:
+            candidates, accent_report = accent_exchange(
+                candidates, peaks, strengths, bpm=bpm, fraction=fraction,
+                strong_quantile=float(getattr(config, "v2_onset_fill_strength_quantile", .5) or 0.),
+                intro_until=float(getattr(config, "v2_map_intro_no_notes_seconds", 0.) or 0.),
+                entry_windows=windows, silent_spans=silent_spans(force=True),
+                entry_gap=pause, max_gap=float(getattr(config, "v2_max_note_gap_seconds", 0.) or 0.))
+            operations.append({"stage": "accent_exchange", "before_events": before_events,
+                               "after_events": len(candidates),
+                               "event_count_delta": len(candidates) - before_events,
+                               "before_retained_notes": before_notes,
+                               "after_retained_notes": sum(item["count"] for item in candidates),
+                               "moved_event_times": 0})
+            diagnostics["accent_doubles"] = accent_report
+    if marking:
+        for item in candidates:
+            item.pop("_accent_origin", None)
+
     diagnostics.update(events=len(candidates), retained_notes=sum(item["count"] for item in candidates),
                        merged_events=merged_events, minimum_spacing_removed=spacing_removed,
                        timing_policy="legacy_cleanup_count_preserving",

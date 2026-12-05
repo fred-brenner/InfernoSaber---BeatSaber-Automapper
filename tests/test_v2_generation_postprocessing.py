@@ -1866,3 +1866,61 @@ def test_filler_count_applies_double_margin(song, timing_defaults, monkeypatch):
     monkeypatch.setattr(config, "v2_timing_double_margin", .15, raising=False)
     candidates, _ = post.postprocess_timing(song, inputs, "unused.egg", skip=("bpm_alignment",))
     assert (2., 2) in [(item["time"], item["count"]) for item in candidates]
+
+
+def _accent_forward(monkeypatch, fraction=.5):
+    for key, value in {"map_filler_iters": 1, "max_speed": 20., "add_beat_intensity": 100,
+                       "add_beat_max_bounds": [.1, .4, 3., 4.], "v2_fill_entry_delay_seconds": 0.,
+                       "v2_fill_entry_pause_beats": 8., "v2_playability_enabled": True,
+                       "v2_note_postprocessing_mode": "forward", "v2_cleanup_note_heuristics": False,
+                       "v2_playability_priority": True, "v2_accent_double_fraction": fraction,
+                       "v2_map_intro_no_notes_seconds": 0., "single_notes_only_flag": False}.items():
+        monkeypatch.setattr(config, key, value)
+
+
+def test_accent_exchange_spends_a_real_subdivision_fill(song, timing_defaults, monkeypatch):
+    _accent_forward(monkeypatch)
+    peaks = (np.asarray([1., 1.5, 2.]), np.asarray([10., .5, 8.]), np.zeros(3))
+    monkeypatch.setattr(post, "_detect_onset_peaks", lambda _: peaks)
+    candidates, report = post.postprocess_timing(song, beats([1., 2.], [1, 1]), "unused.egg",
+                                                 skip=("bpm_alignment",))
+    assert [(item["time"], item["count"]) for item in candidates] == [(1., 2), (2., 1)]
+    assert candidates[0].get("accent_double") is True
+    assert all("_accent_origin" not in item for item in candidates)
+    assert set(candidates[1]) == {"time", "frame", "count"}
+    accent = report["accent_doubles"]
+    assert accent["promoted"] == accent["removed_subdivision_singles"] == 1
+    assert accent["eligible"] == 2 and accent["unserved"] == 1
+    assert accent["timing_notes_before"] == accent["timing_notes_after"] == report["retained_notes"] == 3
+    assert any(item["stage"] == "accent_exchange" for item in report["operations"])
+
+
+def test_merge_candidates_unions_accent_provenance():
+    merged = post._merge_candidates([
+        {"time": 1., "count": 1, "_accent_origin": 1},
+        {"time": 1.01, "count": 1, "_accent_origin": 2}], 10.)
+    assert len(merged) == 1
+    assert merged[0]["time"] == 1. and merged[0]["_accent_origin"] == 3
+    legacy = post._merge_candidates([{"time": 1., "count": 1}, {"time": 1.01, "count": 2}], 10.)
+    assert len(legacy) == 1 and "_accent_origin" not in legacy[0]
+
+
+@pytest.mark.parametrize("mode", ["off", "search", "single"])
+def test_accent_disabled_keeps_legacy_candidate_shape(song, timing_defaults, monkeypatch, mode):
+    _accent_forward(monkeypatch)
+    if mode == "off":
+        monkeypatch.setattr(config, "v2_accent_double_fraction", 0.)
+    elif mode == "search":
+        monkeypatch.setattr(config, "v2_note_postprocessing_mode", "search")
+    else:
+        monkeypatch.setattr(config, "single_notes_only_flag", True)
+
+    def forbidden(_path):
+        raise AssertionError("accent audio analysis must not run when inactive")
+
+    monkeypatch.setattr(post, "_detect_onset_peaks", forbidden)
+    candidates, report = post.postprocess_timing(song, beats([1., 2.], [1, 1]), "unused.egg",
+                                                 skip=("bpm_alignment",))
+    assert [(item["time"], item["count"]) for item in candidates] == [(1., 1), (1.5, 1), (2., 1)]
+    assert all(set(item) == {"time", "frame", "count"} for item in candidates)
+    assert "accent_doubles" not in report
