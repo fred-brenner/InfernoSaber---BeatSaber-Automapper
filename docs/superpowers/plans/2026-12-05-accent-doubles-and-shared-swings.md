@@ -1,0 +1,82 @@
+# Accent Doubles and Shared Fast Swings Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Give strong musical hits more two-hand accents, and let eligible fast doubles share a swing without adding timing notes or compromising playability.
+
+**Architecture:** A note-neutral timing exchange runs after the existing fill pipeline. An independent, guarded recut runs after forward retained cleanup. Both are opt-in and can be isolated in paired CPU experiments.
+
+**Tech Stack:** Python 3.10, NumPy, existing librosa onset analysis, pytest in the retained WSL CPU environment.
+
+**Spec:** `docs/superpowers/specs/2026-12-05-accent-doubles-and-shared-swings-design.md`.
+
+## Global Constraints
+
+- Default off; resolved forward playability only; both disabled whenever Single Mode is on. No changes to search, master-off, or v1 behavior.
+- No new model-selected timestamps, hand-load balancing, retiming of surviving singles, new dependencies, GPU generation, or model retraining.
+- Retain the notes budget, center-view rules, and hard direction/overlap/reach guards. Leave the original margin and cut-axis weight neutral.
+- Use entirely fresh calibration arms and disable library export. Keep generated packages and bulk measurements out of Git.
+- Use `source /home/frede/.local/share/infernosaber-baseline/env.sh` for all commands below. Preserve existing tracked line endings.
+
+## Review Focus
+
+- A midpoint can merge into a protected event either before or after BPM/onset moves. Task 1 checks that even merged provenance cannot become donor-only.
+- Removing multiple safe-looking donors can cumulatively create a restart. Task 1 checks the live gap, not the frozen gap at scoring time.
+- An opt-in note-snap lock can either disappear in normalization or freeze an orphan. Task 2 tests the surviving shared anchor and an unrelated movable single.
+- Odd single-note parity can make a same-arrow recut legal on entry but illegal on exit. Task 3 tests the successor separately, not just entry and the simultaneous cells.
+- A pair can be physically safe per hand in isolation but conflict when combined. Task 3 validates the atomic shared proposal against both notes and the live index.
+
+---
+
+### Task 1: Accent exchange and timing integration
+
+**Files:** Create `map_creation/v2_accent_doubles.py`, `tests/test_v2_accent_doubles.py`; modify `map_creation/v2_postprocessing.py`, `tools/config/config.py`, `tests/test_v2_generation_postprocessing.py`.
+
+**Interfaces:**
+- `accent_fraction(playability_mode=None) -> float`: returns 0 before reading config in Single Mode or outside resolved forward. New `v2_accent_double_fraction = 0.` is a finite real in `[0, 1]`, excluding booleans. `exchange(candidates, peaks, strengths, *, bpm, fraction, strong_quantile, intro_until, entry_windows, silent_spans, entry_gap, max_gap) -> tuple[list[dict], dict]`.
+- Timing provenance field `_accent_origin`: bit mask `SUBDIVISION = 1`, `MODEL = 2`, `COVERAGE = 4`, `STRUCTURAL = 8`. A donor has mask exactly `SUBDIVISION`; a recipient must contain `MODEL` or `COVERAGE`. Missing provenance is protected. Only promoted candidates carry `accent_double=True` after stripping the private mask at the timing boundary.
+- Active timing diagnostics `accent_doubles`: `eligible`, `promoted`, `unserved`, `removed_subdivision_singles`, `timing_notes_before`, `timing_notes_after`; a bounded `reason` for no analysis. Existing timing diagnostics and neutral candidate shape are unchanged.
+
+- [ ] **RED: pure exchange.** In `tests/test_v2_accent_doubles.py`, create a fixture with BPM 120, fraction `.5`, strong quantile `.5`, intro `2.`, no entry/silence intervals, `entry_gap=2.`, `max_gap=4.`. Timing rows `(time, count, origin)` are `(3.,1,MODEL)`, `(3.25,1,SUBDIVISION)`, `(3.5,1,MODEL)`, `(3.75,2,SUBDIVISION)`, `(4.,1,STRUCTURAL)`. Peaks at `3.`, `3.26`, `3.5`, strengths `10.,1.,5.`. In `test_exchange_spends_only_a_weak_subdivision`, assert promoted time `3.`, only removed time `3.25`, original rows unchanged, natural double at `3.75` unchanged, total note count `6` before and after, and `promoted == removed_subdivision_singles == 1`. Test the donor with `SUBDIVISION | STRUCTURAL`, recipient/donor interval exclusion and interval crossing, no audio match, mismatched/nonfinite analysis, configured cap rounding down, and one-beat spacing between new doubles.
+- [ ] **RED: live gap and actual provenance.** For the live-gap regression, rows at `3., 3.4, 3.8, 4.2` with model endpoints and subdivision interior, endpoint peaks `10, 9` and `entry_gap=1.`: first deletion leaves a `.8 s` gap, the second would create `1.2 s`; assert only the first deletion occurs. In the postprocessing suite, use real subdivision fill and controlled onset/BPM responses: a protected onset and a synthetic midpoint that merge must keep protected provenance even when the midpoint is the earlier row and wins the timestamp. Exercise `_merge_candidates` as well as full `postprocess_timing`; verify that zero, search, and Single Mode return exactly the legacy candidate dictionaries without a second audio call.
+- [ ] Run `python -m pytest -q tests/test_v2_accent_doubles.py tests/test_v2_generation_postprocessing.py -k 'accent or exchange'`; see the new behavior fail and neutral controls pass before production changes.
+- [ ] **GREEN: implement the exchange.** Match each peak to its nearest candidate within `2 * 512 / 44100` seconds using sorted times; earliest wins equal distance. Assign the strongest (then earliest) peak per candidate. Strength at or above the whole-song `strong_quantile` qualifies, provided it is positive. Rank recipients descending by strength then ascending time. Donors must be weaker and not at the strong threshold; rank by matched strength (unmatched first), then distance, then time. Restrict the search to `240 / bpm` seconds and the same unprotected interval. The cap is `floor(fraction * original_event_count)` and a promoted recipient must be at least `60 / bpm` seconds from all previously promoted recipients. Use sorted live times for adjacency on deletion. Freeze section endpoints from positive pre-exchange gaps `>= entry_gap` and the chart's endpoints; reject a new gap `>= entry_gap` or `> max_gap` when the respective settings are positive. Freeze protected/clipped intervals once but update live times and counts after each swap. Return unchanged results for absent or unusable evidence.
+- [ ] **GREEN: wire timing.** Only when the new control is active and audio exists, mark originals `MODEL`, all new candidates by creating stage, and union masks within `_merge_candidates`; existing moving copies retain provenance. Snapshot sorted positive post-spacing model times before the high-difficulty pass and reuse the subdivision `_section_entries`/`_blocked_intervals` delay and minimum-note rules on both that snapshot and final pre-exchange times. Use `_silent_spans` via the existing `silent_spans(force=True)` cache. Lazily share one `_detect_onset_peaks` result with existing coverage; if coverage is disabled and optional accent-only audio loading fails, omit the exchange and report why without changing the existing coverage error path. Apply the exchange after coverage; record it separately and preserve `retained_notes`. Strip internal origin keys, not the promotion marker.
+- [ ] Run `python -m pytest -q tests/test_v2_accent_doubles.py tests/test_v2_generation_postprocessing.py tests/test_v2_postprocessing_evaluation.py`. Expect new and existing cases green. Commit `Exchange weak subdivision singles for accent doubles`.
+
+### Task 2: Keep accent hands together through note snap
+
+**Files:** Modify `map_creation/v2_postprocessing.py`, `map_creation/v2_pipeline.py`; test `tests/test_v2_generation_postprocessing.py`, `tests/test_v2_generation_pipeline.py`.
+
+**Interfaces:**
+- `snap_note_times(notes, chains, audio_path, duration, ratio=None, logger=None, *, locked_times=())`: skip times in the explicit lock set and expose `locked_notes` only for active locks. Preserve existing signature for all legacy/custom callers.
+- In `_note_cleanup`, derive locks from `run.candidates` markers intersected with exact-time normalized onsets still containing exactly one note from each hand. Don't put per-note provenance on retained notes: forward normalization reconstructs them from flattened `(x, y, hand, d)` records. Read the preserved candidate marker instead.
+
+- [ ] **RED:** `test_accent_snap_locks_both_hands_but_not_other_notes`: use a case where a nearby onset falls inside only one hand's snap radius; both notes at the locked timestamp stay there while a separate eligible single still snaps. Confirm a collapsed accent with only one surviving hand is not locked, and a neutral custom snapper receives no new keyword. Assert locks are derived from the normalized notes, not temporary note IDs or mutable note fields.
+- [ ] Run `python -m pytest -q tests/test_v2_generation_postprocessing.py tests/test_v2_generation_pipeline.py -k 'accent and snap'` before implementation; verify the expected lock failures.
+- [ ] **GREEN:** Check exact promoted anchors once in `_note_cleanup`, before snap. Only pass the keyword when a live lock exists on a resolved forward run. Skip those notes in the snap loop, but keep them in all neighborhood/clearance lookups so ordinary notes cannot snap through them. Shared `_note_cleanup` covers both sequential and batched variants.
+- [ ] Run `python -m pytest -q tests/test_v2_generation_postprocessing.py tests/test_v2_generation_pipeline.py tests/test_v2_generation_runtime.py`. Commit `Keep promoted accent doubles on their shared timing anchor`.
+
+### Task 3: Guarded matching arrows on fast doubles
+
+**Files:** Create `map_creation/v2_shared_swings.py`, `tests/test_v2_shared_swings.py`; modify `map_creation/v2_pipeline.py` and `tools/config/config.py`. Extend `tests/test_v2_generation_pipeline.py`.
+
+**Interfaces:**
+- New `v2_shared_fast_swings = False`; use only on resolved forward runs outside Single Mode. `align_fast_doubles(notes, *, cap=None) -> dict` mutates only `d` on the two notes of an accepted double; defaults to forward `_default_cap(notes)`. Diagnostics `eligible`, `matched_before`, `recut`, `no_legal_pair`, `matched_after_cleanup`. Return changed IDs/time/direction as internal metadata for the opt-in surviving-recut receipt; expose counts only in the report.
+- Call last in `_note_cleanup`, before `_multiplier_begin` freezes retained notes, and record surviving pairs after `_validate_state` in `_finalize`. Attribute retained recuts by both IDs and expected time/direction; independent package decoding checks the actual exported result.
+
+- [ ] **RED: matching and guards.** `test_recut_keeps_legal_matching_double_and_all_other_notes`: use simultaneous previous downs at time `1.0`, x `0/3`, y `0`; target at `1.16`, same columns, y `1`, arrows `4/0`; following downs at `1.32`, same columns, y `0`. Use `cap=lambda _: 1000.` to isolate direction and geometry. Assert target arrows `[0,0]`, one recut, and complete equality of all other fields and notes. For the exit regression, give the left successor `d=3` at `1.32`: a 135-degree turn from `4` but only 90 from `0`; assert no edit. Cover an incompatible reversed phase, a nearby physical conflict created by the proposed pair, a dot/stack at an adjacent onset, and a low cap where the proposal worsens an already-over-cap edge (can use a controlled speed fixture, not a fake clearance decision). Assert rejected proposals are fully rolled back and unchanged default-off output. In pipeline tests assert the pass runs before retained freeze in both generation modes; assert final audit drops aren't counted as surviving recuts.
+- [ ] Run `python -m pytest -q tests/test_v2_shared_swings.py tests/test_v2_generation_pipeline.py -k 'shared_swing or matching_double or recut'`. Verify RED failures for matching and active routing.
+- [ ] **GREEN:** Walk exact-time, unstacked ordinary directed doubles chronologically. Require one unambiguous directed preceding distinct group per hand with `min_time_diff < gap < v2_fast_gap_seconds`; reject ambiguous nonempty successor groups. Proposals are vertical `0/0` and `1/1`; filter any >1 step per hand with `_step_distance`. Sort by edited-hand count, total angular steps, direction. Use live `FlowContext` and `LocalNoteIndex`; build trial copies for `accepts_many` ignoring both originals, and evaluate direction legality on both incoming and existing outgoing edges using `_flow_legal` and existing fast-counter/rebound rules. Guard the immediate edges and successor's full fast context (including its next distinct neighbor where needed for fast eligibility); reject forbidden cuts and any increased local reach excursion or `style_cost` component on touched notes/neighbors. For each changed arrival, use `flow._arrival` and `_cap_factor(gap)`; accept only when trial arrival `<= max(cap(destination) * gap_factor, old_arrival) + 1e-9`. Commit both changes atomically without an RNG draw. The neutral and search paths never call the pass.
+- [ ] Run `python -m pytest -q tests/test_v2_shared_swings.py tests/test_v2_generation_pipeline.py tests/test_v2_forward_postprocessing.py tests/test_v2_forward_flow.py`. Commit `Align compatible vertical swings on fast doubles`.
+
+### Task 4: Paired CPU experiments and release decision
+
+**Files:** Lead-authored calibration and analysis beside `../devin-artifacts/vision-hands-20261204/`; modify `docs/generation-v2.md` and `docs/baseline.md` after verification. Do not overwrite previous run receipts or regenerate flow goldens simply to pass.
+
+**Interfaces:** Use the existing calibration song list and package harness, without modifying older arm settings. Add explicit arm inputs for `v2_accent_double_fraction`, `v2_shared_fast_swings`, and difficulty lists; persist all resolved values in the receipt. Reuse `nb00_coordination_probe.py` counting semantics: 20 ms groups, `1e-6 s` simultaneity, no dots/stacks for movement, and `.20 s` preceding same-hand gap for both hands. Compare feature arms to a fresh neutral control, not a different historical build.
+
+- [ ] Generate fresh five-song settings 5–8 arms `ab-control`, `ab-accent08`, `ab-movement`, `ab-combined08` at `(fraction, movement) = (0,off),(.08,off),(0,on),(.08,on)` with gap `.4`, margin `0`, weight `1`. The `.08` input is an experimental cap, not a goal or a new default. If needed, bracket the timing cap with separate `.04`/`.12` accent-only arms once, then test the combined arm using the chosen timing setting. Save the paired match by package/song and requested difficulty, not by changing NPS bin.
+- [ ] Extend low-speed validation with separate 3/4 setting packages on the five songs; retain original four-setting packages untouched. Require ten measured 3–5 NPS control charts from at least five songs before using that band for a default decision. If the initial extension falls short, report the coverage gap rather than counting out-of-band charts as evidence. Use the same curated human corpus and log skips.
+- [ ] Report accepted/unserved swaps and surviving recuts; timing shared-onset share and exact-vs-split counts; movement both-up/both-down and exact same-arrow share/rate; per-band chart and eligible-pair counts. Use observed NPS bands for target comparisons; use the same charts grouped by control NPS for note-total changes, also reporting band migration. Gate timing at ±3 percentage points from human; gate movement at a 3-point minimum lift in the 7+ chart-median fast same-vertical share versus the same timing setting and no higher than human Q3. If the sample is insufficient or either lever misses, report each separately and keep it opt-in.
+- [ ] Require successful decode, clean serialized center/direction/overlap audits, center+recovery drops <=0.5%, no worse reach/style signatures, and no growth in paired note totals by baseline band. Run `python -m pytest -q -m 'not comparison'` and `python -m pytest -q -m comparison tests/test_flow_signature_comparison.py`. Final review covers both independent levers and resolved-mode guards. Record whether any fresh playtest happened (automated validation is not player approval). Commit measured results and link the fresh package paths; no default activation or push without the agreed release checks or request.
