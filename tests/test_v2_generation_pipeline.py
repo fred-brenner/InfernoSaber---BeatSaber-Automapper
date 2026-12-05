@@ -972,6 +972,11 @@ def test_timing_double_margin_promotes_counts_without_new_events(monkeypatch):
     assert (plain["counts"] == 1).all()
     assert (promoted["counts"] == 2).all()
     np.testing.assert_array_equal(plain["event_frames"], promoted["event_frames"])
+    monkeypatch.setattr(config, "v2_note_postprocessing_mode", "forward")
+    monkeypatch.setattr(config, "v2_timing_double_mass_floor", .4, raising=False)
+    blocked = infer_beats(song, 4., predictors)
+    np.testing.assert_array_equal(plain["event_frames"], blocked["event_frames"])
+    np.testing.assert_array_equal(plain["counts"], blocked["counts"])
 
 
 def test_position_decode_blocks_center_when_next_event_is_close(monkeypatch):

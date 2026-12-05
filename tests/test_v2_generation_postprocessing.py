@@ -92,6 +92,24 @@ def test_filler_uses_strongest_nonzero_class_at_nearest_frame(song, timing_defau
                     "before_retained_notes": 2, "after_retained_notes": 4, "moved_event_times": 0}
 
 
+def test_fill_margin_diagnostics_count_only_promotions(song, timing_defaults, monkeypatch):
+    for name, value in {"map_filler_iters": 1, "max_speed": 20., "add_beat_intensity": 100,
+                        "add_beat_max_bounds": [.1, .4, 3., 4.], "v2_fill_entry_delay_seconds": 0.,
+                        "v2_playability_enabled": True, "v2_note_postprocessing_mode": "forward",
+                        "v2_timing_double_margin": .05, "v2_timing_double_mass_floor": .20}.items():
+        monkeypatch.setattr(config, name, value, raising=False)
+    inputs = beats([1., 3., 5., 7.], [1, 1, 1, 1])
+    inputs["frame_probabilities"][200] = [.989, .006, .005]
+    inputs["frame_probabilities"][400] = [.52, .25, .23]
+    inputs["frame_probabilities"][600] = [.987, .006, .007]
+    candidates, report = post.postprocess_timing(
+        song, inputs, "unused.egg", skip=("bpm_alignment", "max_gap_fill"))
+    assert [(item["time"], item["count"]) for item in candidates if item["frame"] in (200, 400, 600)] == [
+        (2., 1), (4., 2), (6., 2)]
+    assert report["double_margin_fill_promoted"] == 1
+    assert report["double_margin_fill_evidence_blocked"] == 1
+
+
 def test_timing_probe_records_fill_frames_for_each_call(song, timing_defaults, monkeypatch, tmp_path):
     monkeypatch.setenv("V2_TIMING_PROBE_DIR", str(tmp_path))
     monkeypatch.setattr(config, "map_filler_iters", 1)

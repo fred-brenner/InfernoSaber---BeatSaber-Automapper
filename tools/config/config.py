@@ -91,9 +91,11 @@ v2_intensity_adjustment_strength = 0.8  # fraction of the target change applied 
 # (measured ~2x raw event rate on under-triggering songs); downstream stages
 # (silence removal, spacing floor, speed cap) absorb the accuracy cost.
 v2_timing_event_bias = 0.3
-# Timing double margin: the event frame stays as decided; the count becomes 2
-# when P2 + margin > P1. 0 reproduces the plain argmax count.
+# Timing double margin: promote a single when P2 + margin > P1 and the evidence
+# floors pass, without changing event frames. 0 preserves natural counts.
 v2_timing_double_margin = 0.
+v2_timing_double_ratio_floor = 0.  # minimum P2 / (P1 + P2) for promotion
+v2_timing_double_mass_floor = 0.  # minimum absolute P2 for promotion
 
 # select song metadata search mode
 enable_auto_metadata = True  # if True, tries to get song metadata from song name

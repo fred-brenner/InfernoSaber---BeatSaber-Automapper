@@ -35,7 +35,7 @@ from tempfile import NamedTemporaryFile
 
 import numpy as np
 
-from .v2_timing_counts import double_margin, fill_count
+from .v2_timing_counts import double_gate, double_margin, fill_count
 
 from tools.config import config
 from tools.utils.numpy_shorts import get_factor_from_max_speed
@@ -341,11 +341,13 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
         return [], {**diagnostics, "events": 0, "retained_notes": 0, "merged_events": 0,
                     "gap_fill_source_used": None, "entry_blocked_windows": 0,
                     "start_fill_suppressed": 0, "onset_coverage_added": 0,
-                    "double_margin_fill_promoted": 0, "budget_suppressed_passes": 0}
+                    "double_margin_fill_promoted": 0, "double_margin_fill_evidence_blocked": 0,
+                    "budget_suppressed_passes": 0}
     candidates = []
     spacing_removed, merged_events = 0, 0
     margin = double_margin()
-    double_margin_fill_promoted = 0
+    gate = double_gate()
+    double_margin_fill_promoted = double_margin_fill_evidence_blocked = 0
     if "minimum_spacing" in skip:
         candidates = [item.copy() for item in original]
     else:
@@ -367,7 +369,7 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
         return features
 
     def replace_times(stage, times, moving=False, drop_zero=False):
-        nonlocal candidates, merged_events, double_margin_fill_promoted
+        nonlocal candidates, merged_events, double_margin_fill_promoted, double_margin_fill_evidence_blocked
         previous = candidates
         moved_times = 0
         if moving:
@@ -386,8 +388,12 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                     if fill_frames is not None:
                         fill_frames.append(frame)
                     row = probabilities[frame]
-                    count = fill_count(row, margin)
-                    double_margin_fill_promoted += int(count == 2 and fill_count(row, 0.) == 1)
+                    count = fill_count(row, margin, gate)
+                    if margin and row[2] <= row[1]:
+                        if count == 2:
+                            double_margin_fill_promoted += 1
+                        elif gate != (0., 0.) and fill_count(row, margin) == 2:
+                            double_margin_fill_evidence_blocked += 1
                     candidates.append({"time": float(time), "frame": frame, "count": count})
         if drop_zero:
             candidates = [item for item in candidates if item["time"] > 0]
@@ -577,6 +583,7 @@ def postprocess_timing(song, beats, audio_path, logger=None, skip=()):
                        onset_coverage_added=onset_coverage_added,
                        onset_coverage_loud_admitted=onset_coverage_loud_admitted,
                        double_margin_fill_promoted=double_margin_fill_promoted,
+                       double_margin_fill_evidence_blocked=double_margin_fill_evidence_blocked,
                        budget_suppressed_passes=sum(check["suppressed"] for check in budget_checks))
     if fill_frames is not None:
         directory = Path(probe_dir)
