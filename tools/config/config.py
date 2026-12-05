@@ -100,6 +100,7 @@ v2_timing_double_mass_floor = 0.  # minimum absolute P2 for promotion
 # doubles by spending one nearby weak subdivision fill each; chart-wide cap as a
 # fraction of pre-exchange events. 0 disables; inactive in Single Mode.
 v2_accent_double_fraction = 0.
+v2_shared_fast_swings = False
 
 # select song metadata search mode
 enable_auto_metadata = True  # if True, tries to get song metadata from song name

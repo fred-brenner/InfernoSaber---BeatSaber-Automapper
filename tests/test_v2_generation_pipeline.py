@@ -1297,3 +1297,48 @@ def test_accent_snap_custom_snapper_receives_no_lock_keyword(monkeypatch):
     run = _cleanup_run(notes, candidates, custom)
     _note_cleanup(run)
     assert len(calls) == 1
+
+
+def test_shared_swings_pass_runs_before_retained_freeze(monkeypatch):
+    from map_creation import v2_shared_swings
+    from map_creation.v2_pipeline import _note_cleanup
+    monkeypatch.setattr(config, "v2_shared_fast_swings", True)
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "single_notes_only_flag", False)
+    monkeypatch.setattr(config, "v2_notes_onset_snap", False)
+    notes = [_snap_note(0, 1.0, 0, 0, 0, 1), _snap_note(1, 1.0, 3, 0, 1, 1),
+             _snap_note(2, 1.16, 0, 1, 0, 4), _snap_note(3, 1.16, 3, 1, 1, 0),
+             _snap_note(4, 1.32, 0, 0, 0, 1), _snap_note(5, 1.32, 3, 0, 1, 1)]
+    run = _cleanup_run(notes, [], None)
+    _note_cleanup(run)
+    assert (notes[2]["d"], notes[3]["d"]) == (0, 0)
+    assert run.result.diagnostics["shared_swings"]["recut"] == 1
+    assert run.result.diagnostics["shared_swings"]["recut_receipts"][0]["directions"] == [0, 0]
+
+
+def test_shared_swings_default_off_is_neutral(monkeypatch):
+    from map_creation.v2_pipeline import _note_cleanup
+    monkeypatch.setattr(config, "v2_shared_fast_swings", False)
+    monkeypatch.setattr(config, "v2_notes_onset_snap", False)
+    notes = [_snap_note(0, 1.0, 0, 0, 0, 1), _snap_note(1, 1.0, 3, 0, 1, 1),
+             _snap_note(2, 1.16, 0, 1, 0, 4), _snap_note(3, 1.16, 3, 1, 1, 0),
+             _snap_note(4, 1.32, 0, 0, 0, 1), _snap_note(5, 1.32, 3, 0, 1, 1)]
+    run = _cleanup_run(notes, [], None)
+    _note_cleanup(run)
+    assert notes[2]["d"] == 4
+    assert "shared_swings" not in run.result.diagnostics
+
+
+def test_shared_swings_never_runs_in_search_mode(monkeypatch):
+    from map_creation.v2_pipeline import _note_cleanup
+    monkeypatch.setattr(config, "v2_shared_fast_swings", True)
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "v2_notes_onset_snap", False)
+    notes = [_snap_note(0, 1.0, 0, 0, 0, 1), _snap_note(1, 1.0, 3, 0, 1, 1),
+             _snap_note(2, 1.16, 0, 1, 0, 4), _snap_note(3, 1.16, 3, 1, 1, 0),
+             _snap_note(4, 1.32, 0, 0, 0, 1), _snap_note(5, 1.32, 3, 0, 1, 1)]
+    run = _cleanup_run(notes, [], None)
+    run.playability_mode = "search"
+    _note_cleanup(run)
+    assert notes[2]["d"] == 4
+    assert "shared_swings" not in run.result.diagnostics

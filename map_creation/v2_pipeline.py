@@ -939,6 +939,15 @@ def _note_cleanup(run):
         # snapshot below records the capped set.
         run.result.diagnostics["speed_cap"] = run.speed_cap(run.state["notes"], run.state["chains"],
                                                             rng=run.rng, logger=run.logger)
+    if run.playability_mode == "forward" and run.state["notes"]:
+        from map_creation import v2_shared_swings
+        if v2_shared_swings.enabled():
+            report = v2_shared_swings.align_fast_doubles(run.state["notes"])
+            run.result.diagnostics["shared_swings"] = {
+                key: value for key, value in report.items() if key != "recuts"}
+            run.result.diagnostics["shared_swings"]["recut_receipts"] = [
+                {"ids": list(item["ids"]), "time": item["time"],
+                 "directions": list(item["directions"])} for item in report["recuts"]]
 
 
 def _multiplier_begin(run):
