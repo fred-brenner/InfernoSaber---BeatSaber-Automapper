@@ -1233,3 +1233,67 @@ def test_position_decode_sampled_never_keeps_center_when_blocked(monkeypatch):
     assert all(category not in CENTER_CATEGORIES for record in run.history for category in record["value"])
     assert all((note["x"], note["y"]) not in ((1, 1), (2, 1)) for note in run.state["notes"])
     assert run.center_stats["redraws"] > 0
+
+
+def _cleanup_run(notes, candidates, snapper):
+    from map_creation import v2_pipeline
+    return SimpleNamespace(postprocessors=SimpleNamespace(snap_note_times=snapper),
+                           state={"notes": notes, "chains": []}, audio_path="song.egg", duration=60.,
+                           result=SimpleNamespace(diagnostics={}), candidates=candidates,
+                           logger=lambda message: None, playability_mode="forward", rng=np.random.default_rng(0),
+                           speed_cap=None)
+
+
+def _snap_note(id_, time, x, y, hand, d):
+    return {"id": id_, "time": float(time), "x": x, "y": y, "hand": hand, "d": d, "kind": "retained"}
+
+
+def _dense_onsets(monkeypatch):
+    from map_creation import v2_postprocessing
+    monkeypatch.setattr(v2_postprocessing, "_detect_onsets",
+                        lambda audio_path: np.arange(0., 60., .02))
+    monkeypatch.setattr(config, "v2_notes_onset_snap", True)
+    return v2_postprocessing.snap_note_times
+
+
+def test_accent_snap_locks_both_hands_but_not_other_notes(monkeypatch):
+    from map_creation.v2_pipeline import _note_cleanup
+    snapper = _dense_onsets(monkeypatch)
+    notes = [_snap_note(0, 1.011, 0, 0, 0, 0), _snap_note(1, 1.011, 3, 0, 1, 0),
+             _snap_note(2, 3.011, 1, 1, 0, 1), _snap_note(3, 5.0, 0, 0, 0, 0), _snap_note(4, 5.5, 3, 0, 1, 1)]
+    candidates = [{"time": 1.011, "count": 2, "accent_double": True},
+                  {"time": 3.011, "count": 1}, {"time": 5.0, "count": 1}, {"time": 5.5, "count": 1}]
+    run = _cleanup_run(notes, candidates, snapper)
+    _note_cleanup(run)
+    assert (notes[0]["time"], notes[1]["time"]) == (1.011, 1.011)
+    assert notes[2]["time"] == pytest.approx(3.02)
+    assert run.result.diagnostics["onset_snap"]["locked_notes"] == 2
+
+
+def test_accent_snap_collapsed_double_is_not_locked(monkeypatch):
+    # one hand of the promoted pair was lost downstream; the survivor must snap freely
+    from map_creation.v2_pipeline import _note_cleanup
+    snapper = _dense_onsets(monkeypatch)
+    notes = [_snap_note(0, 1.011, 0, 0, 0, 0), _snap_note(2, 3.011, 1, 1, 0, 1), _snap_note(3, 5.0, 0, 0, 0, 0)]
+    candidates = [{"time": 1.011, "count": 2, "accent_double": True},
+                  {"time": 3.011, "count": 1}, {"time": 5.0, "count": 1}]
+    run = _cleanup_run(notes, candidates, snapper)
+    _note_cleanup(run)
+    assert notes[0]["time"] == pytest.approx(1.02)
+    assert "locked_notes" not in run.result.diagnostics["onset_snap"]
+
+
+def test_accent_snap_custom_snapper_receives_no_lock_keyword(monkeypatch):
+    from map_creation.v2_pipeline import _note_cleanup
+    monkeypatch.setattr(config, "v2_notes_onset_snap", True)
+    calls = []
+
+    def custom(notes, chains, audio_path, duration, ratio=None, logger=None):
+        calls.append((notes, chains, audio_path, duration))
+        return {"moved": 0}
+
+    notes = [_snap_note(0, 1.011, 0, 0, 0, 0), _snap_note(1, 1.011, 3, 0, 1, 0)]
+    candidates = [{"time": 1.011, "count": 2, "accent_double": True}]
+    run = _cleanup_run(notes, candidates, custom)
+    _note_cleanup(run)
+    assert len(calls) == 1

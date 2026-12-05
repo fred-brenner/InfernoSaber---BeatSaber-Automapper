@@ -6,6 +6,7 @@ its independent review stops; this path uses concrete application postprocessors
 
 from contextlib import contextmanager, nullcontext
 from functools import wraps
+import inspect
 from copy import deepcopy
 from dataclasses import dataclass, field
 from numbers import Real
@@ -867,13 +868,40 @@ def _arrows_stage(run):
     _arrows_end(run)
 
 
+def _accent_lock_times(candidates, notes):
+    """Promoted accent times whose normalized notes still pair one per hand.
+
+    A collapsed pair (either note lost downstream) must snap freely, so the
+    lock requires exactly one note of each hand at the exact candidate time.
+    """
+    marked = [float(candidate["time"]) for candidate in candidates if candidate.get("accent_double")]
+    if not marked:
+        return ()
+    by_time = {}
+    for note in notes:
+        by_time.setdefault(float(note["time"]), []).append(note)
+    locked = []
+    for time in marked:
+        paired = by_time.get(time, [])
+        hands = [note["hand"] for note in paired]
+        if len(paired) == 2 and sorted(hands) == [0, 1]:
+            locked.append(time)
+    return tuple(locked)
+
+
 def _note_cleanup(run):
     """Conditional application validators between arrow decode and expansion."""
     snap_times = getattr(run.postprocessors, "snap_note_times", None)
     if snap_times is not None and getattr(config, "v2_notes_onset_snap", False) and run.state["notes"]:
         snap_started = perf_counter()
+        locked = (_accent_lock_times(run.candidates, run.state["notes"])
+                  if run.playability_mode == "forward" else ())
+        kwargs = {}
+        if locked and "locked_times" in inspect.signature(snap_times).parameters:
+            kwargs["locked_times"] = locked
         run.result.diagnostics["onset_snap"] = snap_times(run.state["notes"], run.state["chains"],
-                                                          run.audio_path, run.duration, logger=run.logger)
+                                                          run.audio_path, run.duration, logger=run.logger,
+                                                          **kwargs)
         run.result.diagnostics["onset_snap"]["elapsed_seconds"] = perf_counter() - snap_started
     intro_fn = getattr(run.postprocessors, "apply_intro_floor", None)
     intro_floor = float(getattr(config, "v2_map_intro_no_notes_seconds", 0.) or 0.)

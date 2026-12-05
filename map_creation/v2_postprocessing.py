@@ -1358,7 +1358,7 @@ def _snap_violated(note, t_new, near, siblings, index, effective, eps, window, g
     return False
 
 
-def snap_note_times(notes, chains, audio_path, duration, ratio=None, logger=None):
+def snap_note_times(notes, chains, audio_path, duration, ratio=None, logger=None, *, locked_times=()):
     """Snap each note onto its nearest detected onset within a bounded window.
 
     The window is ``ratio`` of the note's own same-hand inter-onset interval
@@ -1369,6 +1369,9 @@ def snap_note_times(notes, chains, audio_path, duration, ratio=None, logger=None
     Chain spans move with their anchor note. Returns diagnostics."""
     stats = {"notes": len(notes), "moved": 0, "blocked": 0, "no_onset": 0,
              "mean_shift_ms": 0., "max_shift_ms": 0.}
+    locked = {float(time) for time in locked_times}
+    if locked:
+        stats["locked_notes"] = 0
     if audio_path is None or not notes:
         return stats
     ratio = float(getattr(config, "v2_notes_onset_snap_ioi_ratio", 0.15) if ratio is None else ratio)
@@ -1391,6 +1394,9 @@ def snap_note_times(notes, chains, audio_path, duration, ratio=None, logger=None
                 for note in ordered}
     shifts = []
     for note in ordered:
+        if locked and float(note["time"]) in locked:
+            stats["locked_notes"] += 1
+            continue
         siblings, i = per_hand[note["hand"]], index[note["id"]]
         ioi = min(note["time"] - siblings[i - 1]["time"] if i else math.inf,
                   siblings[i + 1]["time"] - note["time"] if i + 1 < len(siblings) else math.inf)

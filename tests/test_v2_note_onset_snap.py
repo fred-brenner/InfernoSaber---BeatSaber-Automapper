@@ -195,3 +195,22 @@ def test_generate_runs_snap_after_clearance_when_enabled(monkeypatch):
 def test_flag_off_skips_snap_entirely(monkeypatch):
     result = _generate(monkeypatch, False)
     assert "onset_snap" not in result.diagnostics
+
+
+def test_snap_locks_shared_anchor_but_not_other_notes(monkeypatch):
+    # dense onset grid: without the lock both accent notes would snap to 1.02;
+    # each hand has a finite IOI so the radius alone cannot explain the hold
+    _patch_onsets(monkeypatch, np.arange(0., 11., .02))
+    notes = [_note(0, 1.011, 0, 0, 0, d=0), _note(1, 1.011, 3, 0, 1, d=0),
+             _note(2, 3.011, 1, 1, 0, d=1), _note(3, 5.0, 0, 0, 0, d=0), _note(4, 5.5, 3, 0, 1, d=1)]
+    stats = snap_note_times(notes, [], "song.egg", 60., locked_times=(1.011,))
+    assert (notes[0]["time"], notes[1]["time"]) == (1.011, 1.011)
+    assert notes[2]["time"] == pytest.approx(3.02)
+    assert stats["locked_notes"] == 2
+
+
+def test_snap_without_locks_has_no_locked_count(monkeypatch):
+    _patch_onsets(monkeypatch, np.arange(0., 11., .02))
+    notes = [_note(0, 1.011, 0, 0, 0, d=1), _note(1, 3.0, 1, 1, 0, d=1)]
+    stats = snap_note_times(notes, [], "song.egg", 60.)
+    assert "locked_notes" not in stats
