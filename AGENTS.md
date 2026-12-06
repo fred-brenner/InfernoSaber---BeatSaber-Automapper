@@ -30,6 +30,8 @@ not onsets, when playability is on. Optional timing doubles and soft cut-axis
 coupling do not add model timing events or hand balancing. Accent-double
 exchange and guarded shared fast swings are implemented opt-ins but stay off
 after failing the December 5 release gates.
+Output density is calibrated by v2_density_scale (0.85), which scales the
+beat intensity the fill budget and speed cap see in v2 forward generation.
 The five v1 presets remain selectable legacy options in the app and CLI
 (`fav_15`, `pp3_15`, `easy_15`, `hard_15`, `expert_15`); a v1 selection
 downloads its model folder on demand and runs the unchanged legacy pipeline

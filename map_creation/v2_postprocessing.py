@@ -1776,6 +1776,7 @@ def speed_cap_scale():
         intensity = getattr(config, "add_beat_intensity", None)
     if intensity is not None:
         scale *= float(intensity) / 100.
+    scale *= float(getattr(config, "v2_density_scale", 1.) or 1.)
     return scale
 
 

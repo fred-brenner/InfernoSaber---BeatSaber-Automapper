@@ -101,6 +101,12 @@ v2_timing_double_mass_floor = 0.  # minimum absolute P2 for promotion
 # fraction of pre-exchange events. 0 disables; inactive in Single Mode.
 v2_accent_double_fraction = 0.
 v2_shared_fast_swings = False
+# Output-density calibration: scales the effective beat intensity in v2 forward
+# generation (fill budget and, through the shared dial, the movement-speed cap).
+# 1 keeps the app's Beat Intensity field unscaled; 0.85 was calibrated 2026-12-06
+# to cut average generated NPS ~15% (measured 12-21% per setting on the
+# five-song set). v1 legacy and search paths are unchanged.
+v2_density_scale = 0.85
 
 # select song metadata search mode
 enable_auto_metadata = True  # if True, tries to get song metadata from song name

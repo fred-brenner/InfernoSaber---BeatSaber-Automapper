@@ -1081,7 +1081,7 @@ def speed_defaults(monkeypatch):
     for key, value in {"max_speed": 32., "reaction_time": 1.15,
                        "reaction_time_fact": .013, "cdf": 1.2, "cdf_lr": 1.15,
                        "min_time_diff": .02, "v2_speed_cap_scale": 1.,
-                       "add_beat_intensity_orig": 100.,
+                       "add_beat_intensity_orig": 100., "v2_density_scale": 1.,
                        "v2_speed_cap_start_notes": 0, "v2_speed_cap_start_factor": .35,
                        "v2_cleanup_same_dir_gap": .1, "v2_cleanup_swing_window": .15,
                        "v2_flow_min_turn_steps": 3}.items():
@@ -1294,6 +1294,21 @@ def test_speed_cap_frozen_flow_drops_earlier_without_legal_recut(speed_defaults,
     assert [item["id"] for item in notes] == [2]
     assert stats["speed_cap_dropped"] == 2
     assert stats["speed_cap_recuts"] == 0 and stats["speed_cap_flow_skipped"] == 0
+
+
+def test_speed_cap_scales_with_density_calibration(speed_defaults, monkeypatch):
+    # the 2026-12-06 output-density calibration multiplies the cap like the
+    # app's Beat Intensity field does: 0.5 halves the allowed speed
+    from tools.utils.numpy_shorts import get_factor_from_max_speed
+    base = 32. * get_factor_from_max_speed(32., .5, 1)
+    build = lambda: [note(0, 1., x=0, y=1, direction=1),
+                     note(1, 1.1, x=3, y=1, direction=1)]
+    monkeypatch.setattr(config, "v2_speed_cap_scale", 2.)
+    monkeypatch.setattr(config, "add_beat_intensity_orig", 100.)
+    monkeypatch.setattr(config, "v2_density_scale", .5)
+    notes = build()
+    stats = post.apply_speed_cap(notes)
+    assert stats["speed_cap_value"] == pytest.approx(base * 2. * .5)
 
 
 def test_speed_cap_recut_inside_fast_pair_excludes_counter(speed_defaults):

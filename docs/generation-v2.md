@@ -991,6 +991,19 @@ See the
 [accent/shared-swing calibration](baseline.md#2026-12-05--accent-doubles-and-shared-fast-swings-calibration)
 before enabling either control experimentally.
 
+
+### Output-density calibration (2026-12-06)
+
+`v2_density_scale = 0.85` scales the effective beat intensity in resolved
+forward generation: both the subdivision fill budget and the movement-speed
+cap see the scaled value, so note density and allowed movement speed stay on
+one dial as designed. The app's Beat Intensity field keeps its meaning (the
+scale multiplies it), scale 1.0 restores prior behavior exactly, and v1/search
+paths never read the key. Calibrated to −15.6% mean output NPS (settings 5–8)
+on the five-song set; see the
+[density calibration](baseline.md#2026-12-06--output-density-calibration-15-nps-and-playtest-verdict)
+for the measurement ladder.
+
 ## Packages and diagnostics
 
 Default output remains Beat Saber **3.2.0**: notes, bombs, walls, basic lighting,

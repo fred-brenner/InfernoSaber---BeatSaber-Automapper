@@ -2851,3 +2851,50 @@ both frozen flow-signature comparisons. Machine-readable metrics, per-band
 tables, package paths and receipts are in
 `../devin-artifacts/vision-hands-20261204/ab_analysis.json`,
 `ab_analysis.md`, and `runs/ab-*/`.
+
+## 2026-12-06 — output-density calibration (−15% NPS) and playtest verdict
+
+Player verdict on the accent/shared-swing A/B playtest: the combined arm
+(accent fraction .08 + shared fast swings) was **much better** than control.
+That is player approval of the direction; the levers themselves remain
+opt-in/off in code until the activation decision is taken explicitly, and the
+automated gate failures from 2026-12-05 stand as documented context.
+
+The same playtest reported the maps still too difficult overall. A
+movement-demand comparison against the human corpus (same decode, per-gap
+buckets) showed the cause is not raw hand speed — generated and human
+position-movement demands match closely at every gap size. The measurable
+differences are structural: at 7+ NPS the generated charts carry roughly 43%
+more fast lateral cut stress (M1: 0.252 vs 0.176 median) and about double the
+bimanual axis divergence (M3: 0.190 vs 0.094). Humans shift to vertical
+cutting and parallel/mirrored hand axes under speed pressure; the generator
+does not. Cross-hand interference (M4) is far lower than human, and same-direction
+continuations never occur (strict reversal alternation; humans use them
+sparingly at 0.2–0.4%). The structural direction problem is deferred to the
+cut-axis/direction-shaping design cycle.
+
+For the density complaint, probe arms measured the beat-intensity dial's
+leverage on output NPS (settings 5–8, five songs): intensity 76 produced
+output ratios 0.787–0.880 per setting versus the 90 baseline, intensity 62
+ratios 0.732–0.767. The dial covers fills and — by design — scales the
+movement-speed cap linearly with density.
+
+**Change:** `v2_density_scale = 0.85` (new config key) scales the effective
+beat intensity inside v2 forward generation only: the subdivision fill budget
+and the speed cap both see the scaled intensity, replicating the measured
+intensity-76 probe semantics. v1 legacy presets, search mode, and the
+user-facing dial semantics are unchanged; scale 1.0 restores prior behavior
+exactly.
+
+Verification arm `ds085` (production defaults with the scale active,
+otherwise identical to `ab-control`): output NPS ratios per setting 0.799 /
+0.871 / 0.876 / 0.829 for settings 5/6/7/8 — **mean 0.844, a 15.6% reduction**,
+on target. The nine unit tests that pinned exact pre-calibration speed-cap
+values now pin `v2_density_scale = 1.` explicitly (they test cap mechanics,
+not the calibration); a new test pins the density-scale/cap coupling itself.
+
+WSL CPU verification and receipts: `runs/ds085/`, `runs/di76/`, `runs/di62/`,
+`movement_demand.json` and `intensity_probe_nps.json` under
+`../devin-artifacts/vision-hands-20261204/`. Playtest of the reduced-density
+output — especially combined with the validated levers — is the pending
+player-approval step.

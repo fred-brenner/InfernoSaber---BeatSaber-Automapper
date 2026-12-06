@@ -9,6 +9,13 @@ from map_creation import v2_postprocessing as post
 from tools.config import config
 
 
+@pytest.fixture(autouse=True)
+def _density_scale_neutral(monkeypatch):
+    # exact repair budgets pin the pre-calibration cap; the production
+    # density scale is covered in test_v2_generation_postprocessing
+    monkeypatch.setattr(config, 'v2_density_scale', 1.)
+
+
 @pytest.fixture
 def alles_neu(monkeypatch):
     fixture = json.loads((Path(__file__).parent / 'fixtures/v2_alles_neu_start_ramp.json').read_text())

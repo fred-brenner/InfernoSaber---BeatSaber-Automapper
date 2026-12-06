@@ -10,6 +10,13 @@ from tools.config import config
 
 
 @pytest.fixture(autouse=True)
+def _density_scale_neutral(monkeypatch):
+    # exact repair budgets pin the pre-calibration cap; the production
+    # density scale is covered in test_v2_generation_postprocessing
+    monkeypatch.setattr(config, 'v2_density_scale', 1.)
+
+
+@pytest.fixture(autouse=True)
 def legacy_profile(monkeypatch):
     """Exercise historical arms independently of the promoted production policy."""
     from evaluation.playability_experiments import SWITCHES

@@ -153,14 +153,15 @@ def _difficulty_settings(difficulty):
     from tools.utils.numpy_shorts import get_factor_from_max_speed
 
     config.max_speed = config.max_speed_orig = float(difficulty)
-    config.add_beat_intensity = config.add_beat_intensity_orig
+    intensity = config.add_beat_intensity_orig * float(getattr(config, "v2_density_scale", 1.) or 1.)
+    config.add_beat_intensity = intensity
     config.silence_threshold = config.silence_threshold_orig
     config.jump_speed_offset = config.jump_speed_offset_orig
     if config.add_silence_flag:
         config.add_beat_intensity += 10
         config.silence_threshold = max(.02, (1 - .5 * difficulty / 40) * config.silence_threshold_orig)
     if config.emphasize_beats_flag:
-        config.add_beat_intensity = config.add_beat_intensity_orig - (0 if config.add_silence_flag else 10)
+        config.add_beat_intensity = intensity - (0 if config.add_silence_flag else 10)
     config.obstacle_time_gap = np.asarray(config.obstacle_time_gap_orig, dtype=float) * (1 - difficulty / 80)
     if min(config.obstacle_time_gap) <= .1:
         config.obstacle_time_gap = np.asarray([.1, .25])
