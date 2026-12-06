@@ -26,8 +26,10 @@ learned expansion (`map_creation/v2_note_emphasis.py`, gated by
 encoder, and exclusive v1 `fav_15` lighting; GPU remains the training runtime.
 The v2 center-view rule prevents middle-row center notes before close
 followers in forward generation. Forward subdivision fills budget notes,
-not onsets, when playability is on. Optional timing doubles and soft cut-axis
-coupling do not add model timing events or hand balancing. Accent-double
+not onsets, when playability is on. Optional timing doubles do not add model
+timing events or hand balancing. Player-approved AX arrow shaping is active in
+standard forward generation: cross-axis coupling .8/.25 s plus vertical-first
+directed weights (diagonal .7, horizontal .45). Accent-double
 exchange and guarded shared fast swings are on by default since
 2026-12-06 (accent .08, shared swings) after player approval overrode the
 failed automated gates; see docs/baseline.md.

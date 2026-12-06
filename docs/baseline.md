@@ -2911,4 +2911,49 @@ decoded charts — and the player verdict is the arbiter the gates feed into.
 Low-speed maps are barely affected by either lever (no recuts and few
 promotions below 5 NPS in measurement), so the coverage gap carries little
 risk. The structural direction findings (fast lateral stress, bimanual
-divergence) remain open work for the cut-axis design cycle.
+divergence) remained open work for the cut-axis design cycle addressed next.
+
+## 2026-12-06 — AX cut-axis and vertical-first playtest activation
+
+**Player verdict and activation.** The merged AX playtest was approved as the
+production feel ("ax is perfect"). The player considered that an even stricter
+direction preference might work, but explicitly chose to keep exactly AX for
+now and asked for it to be pushed. Production v2 forward defaults are therefore
+`v2_arrow_cross_axis_weight = .8`, `v2_arrow_pair_window_seconds = .25`, and
+`v2_arrow_direction_family_weights = (.7, .45)`: vertical cardinals keep weight
+1, diagonals .7 and horizontal cardinals .45, applied softly before cross-axis
+coupling and selection. Density `.85`, accent doubles `.08`, shared fast swings,
+timing selection, hand assignment, safety repair and package formats remain the
+approved DS behavior.
+
+**Scope.** The family preference is inactive in v1, search, Single Mode and
+playability-disabled generation; v1 never reads either arrow-shaping setting.
+The pre-existing cross-axis coupling keeps its documented decode-level semantics
+across v2 note-postprocessing modes. The preference preserves directed probability
+mass, dot mass, zero-probability directions, RNG draw count and the approach
+prior's confidence test on original model scores; later repair and validation
+remain authoritative.
+
+**Merged playtest evidence.** At the player's request the final candidate skipped
+separate coupling-only and preference-only arms. Five songs were generated at app
+settings 5/6/7/8 with DS plus the combined AX arrow settings and installed as
+mapper `InfernoSaber AX` beside the DS control. All 20 charts decoded; center-view,
+same-hand flow, fast-counter and overlap audit counts were zero. On Hard/Expert,
+fast directed arrivals were 4192/6534 vertical (64.1%) in AX versus 3790/6457
+(58.7%) in DS, with 23480 AX notes versus 23479 DS notes across all 20 charts.
+Runtime RNGs were unseeded, so this evidence validates the configuration rather
+than a reproducible paired chart realization; the reduced arm matrix and seeded
+pairing from the original design remain intentionally unrun.
+
+**Production-default smoke.** After activation, a fresh CPU generation of
+`BWB - No Sleep` at settings 5/6/7/8 used the resolved defaults with no harness
+arrow overrides. The run completed one four-difficulty package with zero failures;
+all four charts decoded, `arrow_direction_family_weights` was `[.7, .45]` in every
+variant, and flow/fast-counter/overlap audit counts were zero (notes: 591 Easy,
+679 Normal, 764 Hard, 960 Expert; weighted cross-axis events: 244/312/286/540).
+
+**Verification.** Focused generation/runtime/shared-swing tests plus the
+flow-signature comparison selection: **141 passed**. Full CPU suite:
+**2298 passed, 12 opt-in comparison tests deselected**. The ten pipeline-v2
+corpus/model comparison tests remain opt-in and were not run. GPU execution,
+model retraining and any stricter direction calibration remain unverified.

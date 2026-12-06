@@ -160,6 +160,37 @@ def _arrow_coupling():
     return float(weight), float(window)
 
 
+def _arrow_family_weights(run):
+    """Resolve ordered directed-family weights only for standard forward play."""
+    if (run.playability_mode != "forward" or not config.v2_playability_enabled
+            or config.single_notes_only_flag):
+        return None
+    name = "v2_arrow_direction_family_weights"
+    pair = getattr(config, name, (1., 1.))
+    if (not isinstance(pair, (tuple, list)) or len(pair) != 2
+            or any(isinstance(w, (bool, np.bool_)) or not isinstance(w, Real)
+                   or not np.isfinite(w) for w in pair)):
+        raise ValueError(f"{name} must contain two finite numeric weights (diagonal, horizontal)")
+    diagonal, horizontal = map(float, pair)
+    if diagonal == horizontal == 1.:
+        return None
+    if not 0. < horizontal < diagonal < run.arrow_weight:
+        raise ValueError(f"{name} must satisfy 0 < horizontal < diagonal < cross-axis weight, or be (1, 1)")
+    return np.array([1., 1., horizontal, horizontal, diagonal, diagonal, diagonal, diagonal])
+
+
+def _weight_arrow_families(probabilities, weights):
+    """Reweight directed arrows without shifting dot mass before coupling."""
+    weighted = np.array(probabilities, dtype=np.float64, copy=True)
+    directed = weighted[:8]
+    present = directed > 0.
+    if present.any():
+        family = weights[present]
+        scores = directed[present] * (family / family.max())
+        directed[present] = (scores / scores.sum()) * directed.sum()
+    return weighted
+
+
 def _weight_cross_axis(probabilities, partner, weight):
     """Downweight this hand's cardinal cuts on the axis crossing the partner's."""
     weighted = np.array(probabilities, copy=True)
@@ -767,6 +798,7 @@ def _arrows_begin(run):
     run.arrows_variety = float(getattr(config, "v2_arrows_variety", 0.) or 0.) if run.arrows_reference is not None else 0.
     run.variety_picks = 0
     run.arrow_weight, run.arrow_window = _arrow_coupling()
+    run.arrow_family_weights = _arrow_family_weights(run)
     run.last_arrow = {}
     run.coupled_events = 0
 
@@ -795,11 +827,16 @@ def _arrows_apply(run, candidate, output):
         location = int(np.searchsorted(times, candidate["time"]))
         if location < len(track) and track[location]["time"] == candidate["time"]:
             here[hand] = track[location]
+    model_scores = {hand: output[("red", "blue")[hand]][0] for hand in here}
+    scores = model_scores
+    if run.arrow_family_weights is not None:
+        scores = {hand: _weight_arrow_families(row, run.arrow_family_weights)
+                  for hand, row in model_scores.items()}
     joint, weighted = {}, {}
     if run.arrow_weight < 1:
         present = list(here)
         if len(present) == 2:
-            directions = _decode_arrow_pair(output["red"][0], output["blue"][0], run.arrow_weight,
+            directions = _decode_arrow_pair(scores[0], scores[1], run.arrow_weight,
                                             run.temperature if run.sampling else 0., run.rng)
             joint.update(zip(present, directions))
             run.coupled_events += 1
@@ -808,14 +845,13 @@ def _arrows_apply(run, candidate, output):
             partner = run.last_arrow.get(1 - hand)
             if (partner is not None and 0 < candidate["time"] - partner[0] <= run.arrow_window + 1e-9
                     and partner[1] in range(4)):
-                color = ("red", "blue")[hand]
-                weighted[hand] = _weight_cross_axis(output[color][0], partner[1], run.arrow_weight)
+                weighted[hand] = _weight_cross_axis(scores[hand], partner[1], run.arrow_weight)
                 run.coupled_events += 1
     for hand in (0, 1):
         if hand in here:
             note = here[hand]
-            model_probabilities = output[("red", "blue")[hand]][0]
-            probabilities = weighted.get(hand, model_probabilities)
+            model_probabilities = model_scores[hand]
+            probabilities = weighted.get(hand, scores[hand])
             if hand in joint:
                 direction = joint[hand]
             else:
@@ -837,6 +873,9 @@ def _arrows_apply(run, candidate, output):
 def _arrows_end(run):
     if run.arrow_weight < 1:
         run.raw["arrow_cross_axis_weighted"] = run.coupled_events
+    if run.arrow_family_weights is not None:
+        run.raw["arrow_direction_family_weights"] = [
+            float(run.arrow_family_weights[4]), float(run.arrow_family_weights[2])]
     run.raw["arrow_approach_overrides"] = run.approach_overrides
     run.raw["arrow_variety"] = round(run.variety_picks / len(run.candidates), 4) if run.candidates else 0.
     run.result.stages["arrows"] = {"directed_notes": len(run.state["notes"])}

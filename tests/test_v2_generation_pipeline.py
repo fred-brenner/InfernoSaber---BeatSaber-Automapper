@@ -1104,8 +1104,10 @@ def test_arrow_coupling_weight_one_keeps_existing_path(monkeypatch):
     import map_creation.v2_pipeline as pipeline
     monkeypatch.setattr(config, "v2_playability_enabled", True)
     monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", 1., raising=False)
+    monkeypatch.setattr(config, "v2_arrow_direction_family_weights", (1., 1.), raising=False)
     monkeypatch.setattr(pipeline, "_decode_arrow_pair", lambda *args: pytest.fail("joint decode at weight 1"), raising=False)
     monkeypatch.setattr(pipeline, "_weight_cross_axis", lambda *args: pytest.fail("single weighting at weight 1"), raising=False)
+    monkeypatch.setattr(pipeline, "_weight_arrow_families", lambda *args: pytest.fail("family weighting at neutral defaults"), raising=False)
     song, vocab = audio_song(), vocabulary()
     predictors = dummy_predictors(vocab)
     predictors["timing"] = Timing()
@@ -1153,6 +1155,7 @@ def test_arrow_coupling_single_uses_recent_partner_and_window(monkeypatch):
     from map_creation.v2_pipeline import _arrows_apply, _arrows_begin
     monkeypatch.setattr(config, "v2_playability_enabled", True)
     monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", .5, raising=False)
+    monkeypatch.setattr(config, "v2_arrow_direction_family_weights", (1., 1.), raising=False)
     monkeypatch.setattr(config, "v2_arrow_pair_window_seconds", .25, raising=False)
     monkeypatch.setattr(config, "v2_arrow_approach_prior", 0.)
     def drive(second_time, first_direction=0):
@@ -1183,6 +1186,7 @@ def test_approach_prior_still_overrides_coupled_choice(monkeypatch):
     from map_creation.v2_pipeline import _arrows_apply, _arrows_begin
     monkeypatch.setattr(config, "v2_playability_enabled", True)
     monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", .5, raising=False)
+    monkeypatch.setattr(config, "v2_arrow_direction_family_weights", (1., 1.), raising=False)
     monkeypatch.setattr(config, "v2_arrow_pair_window_seconds", .25, raising=False)
     monkeypatch.setattr(config, "v2_arrow_approach_prior", .6)
     notes = [{"id": 0, "time": 1.2, "hand": 1, "x": 1, "y": 1, "kind": "retained"}]
@@ -1195,6 +1199,112 @@ def test_approach_prior_still_overrides_coupled_choice(monkeypatch):
     assert notes[0]["d"] == 0
     assert run.approach_overrides == 1
     assert run.coupled_events == 1
+
+
+@pytest.mark.parametrize("case, expected", [("double", [0, 0]), ("near", [0]), ("unpaired", [4])])
+def test_arrow_family_preference_applies_before_coupling(monkeypatch, case, expected):
+    from map_creation.v2_pipeline import _arrows_apply, _arrows_begin, _arrows_end
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "single_notes_only_flag", False)
+    monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", .8)
+    monkeypatch.setattr(config, "v2_arrow_direction_family_weights", (.7, .45), raising=False)
+    monkeypatch.setattr(config, "v2_arrow_approach_prior", 0.)
+    candidates = [{"time": 1.}]
+    notes = _coupling_notes(1.) if case == "double" else _coupling_notes(1.)[:1]
+    run = _arrow_run(notes, candidates)
+    _arrows_begin(run)
+    if case == "near":
+        run.last_arrow[1] = (.9, 2)
+    row = [.3, 0., .36, 0., .34, 0., 0., 0., 0.]
+    if case == "unpaired":
+        row = [0., 0., .54, 0., .46, 0., 0., 0., 0.]
+    _arrows_apply(run, candidates[0], _arrow_output(red=row, blue=row))
+    assert [note["d"] for note in notes] == expected
+    _arrows_end(run)
+    assert run.raw["arrow_direction_family_weights"] == [.7, .45]
+
+
+def test_arrow_family_preserves_approach_prior_confidence_source(monkeypatch):
+    from map_creation.v2_pipeline import _arrows_apply, _arrows_begin
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "single_notes_only_flag", False)
+    monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", .8)
+    monkeypatch.setattr(config, "v2_arrow_direction_family_weights", (.7, .45), raising=False)
+    monkeypatch.setattr(config, "v2_arrow_approach_prior", .4)
+    candidates = [{"time": 1.}]
+    notes = _coupling_notes(1.)[:1]
+    run = _arrow_run(notes, candidates)
+    _arrows_begin(run)
+    run.kinematics[0] = (-1, 0, 0)
+    row = [.3, 0., .36, 0., .34, 0., 0., 0., 0.]
+    _arrows_apply(run, candidates[0], _arrow_output(red=row, blue=row))
+    assert notes[0]["d"] == 3
+    assert run.approach_overrides == 1
+
+
+def test_arrow_family_neutral_tuple_skips_weighting(monkeypatch):
+    import map_creation.v2_pipeline as pipeline
+    from map_creation.v2_pipeline import _arrows_apply, _arrows_begin, _arrows_end
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "single_notes_only_flag", False)
+    monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", .8)
+    monkeypatch.setattr(config, "v2_arrow_direction_family_weights", (1., 1.), raising=False)
+    monkeypatch.setattr(config, "v2_arrow_approach_prior", 0.)
+    monkeypatch.setattr(pipeline, "_weight_arrow_families", lambda *args: pytest.fail("neutral family weights"), raising=False)
+    candidates = [{"time": 1.}]
+    notes = _coupling_notes(1.)[:1]
+    run = _arrow_run(notes, candidates)
+    _arrows_begin(run)
+    row = [.3, 0., .36, 0., .34, 0., 0., 0., 0.]
+    _arrows_apply(run, candidates[0], _arrow_output(red=row, blue=row))
+    assert notes[0]["d"] == 2
+    _arrows_end(run)
+    assert "arrow_direction_family_weights" not in run.raw
+
+
+def test_arrow_family_preference_leaves_dot_mass_and_unsupported_arrows_unchanged():
+    from map_creation.v2_pipeline import _weight_arrow_families
+    probabilities = np.array([.15, 0, .25, 0, .35, 0, 0, 0, .25])
+    weights = np.array([1., 1., .45, .45, .7, .7, .7, .7])
+    weighted = _weight_arrow_families(probabilities, weights)
+    assert weighted[8] == .25
+    assert weighted.sum() == pytest.approx(1.)
+    assert weighted[[1, 3, 5, 6, 7]].tolist() == [0., 0., 0., 0., 0.]
+    assert weighted[4] > weighted[0] > weighted[2]
+    dots = np.eye(9)[8]
+    np.testing.assert_array_equal(_weight_arrow_families(dots, weights), dots)
+
+
+def test_arrow_family_preference_rejects_an_inverted_effective_order(monkeypatch):
+    from map_creation.v2_pipeline import _arrows_begin
+    monkeypatch.setattr(config, "v2_playability_enabled", True)
+    monkeypatch.setattr(config, "single_notes_only_flag", False)
+    monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", .6)
+    monkeypatch.setattr(config, "v2_arrow_direction_family_weights", (.7, .45), raising=False)
+    with pytest.raises(ValueError, match="v2_arrow_direction_family_weights"):
+        _arrows_begin(_arrow_run([], []))
+
+
+@pytest.mark.parametrize("case, single, enabled", [
+    ("search", False, True), ("single", True, True), ("disabled", False, False)])
+def test_arrow_family_preference_skips_inactive_modes(monkeypatch, case, single, enabled):
+    from map_creation.v2_pipeline import _arrows_apply, _arrows_begin, _arrows_end
+    monkeypatch.setattr(config, "v2_playability_enabled", enabled)
+    monkeypatch.setattr(config, "single_notes_only_flag", single)
+    monkeypatch.setattr(config, "v2_arrow_cross_axis_weight", 1.)
+    monkeypatch.setattr(config, "v2_arrow_direction_family_weights", (True, .45), raising=False)
+    monkeypatch.setattr(config, "v2_arrow_approach_prior", 0.)
+    candidates = [{"time": 1.}]
+    notes = _coupling_notes(1.)[:1]
+    run = _arrow_run(notes, candidates)
+    if case == "search":
+        run.playability_mode = "search"
+    _arrows_begin(run)
+    row = [.3, 0., .36, 0., .34, 0., 0., 0., 0.]
+    _arrows_apply(run, candidates[0], _arrow_output(red=row, blue=row))
+    assert notes[0]["d"] == 2
+    _arrows_end(run)
+    assert "arrow_direction_family_weights" not in run.raw
 
 
 def test_position_decode_redraw_keeps_hand(monkeypatch):

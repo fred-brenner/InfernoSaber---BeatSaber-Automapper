@@ -897,8 +897,9 @@ delivered frozen five-song archive.
 ### Center view, timing doubles and cut-axis coupling (2026-12-04)
 
 These controls apply when `v2_playability_enabled` is on; they do not change
-v1 or add hand-load balancing. See the [CPU calibration](baseline.md#2026-12-04--center-view-and-hand-coordination-calibration)
-before enabling a non-neutral timing or cut-axis setting.
+v1 or add hand-load balancing. The timing margin remains neutral; the
+cut-axis and direction-family settings below are the player-approved AX
+production defaults since 2026-12-06.
 
 - `v2_center_view_gap_seconds = .4`: if a colored note from either hand
   follows within 0.4 s at a distinct onset, position decoding redraws a
@@ -921,15 +922,28 @@ before enabling a non-neutral timing or cut-axis setting.
   doubles; a zero margin preserves the original counts and the margin
   never changes which frames the model selects. Positive margin with both
   floors at zero is the old ungated behavior, which overpromotes fills.
-- `v2_arrow_cross_axis_weight = 1.` and `v2_arrow_pair_window_seconds = .25`:
+- `v2_arrow_cross_axis_weight = .8` and `v2_arrow_pair_window_seconds = .25`:
   a weight below one makes a cardinal vertical/horizontal pair less likely
   when decoding a double or a single near the latest opposite-hand note.
   It does not ban the combination, affect dots or diagonals, reassign hands,
   or change the approach-prior confidence test. Weight one disables the nudge.
+- `v2_arrow_direction_family_weights = (.7, .45)`: in standard forward play,
+  scales directed-arrow scores before cross-axis coupling and selection so
+  vertical cardinals keep weight 1, diagonals receive .7 and horizontal
+  cardinals receive .45. Dot mass is unchanged, zero-probability directions
+  stay unavailable, and the approach-prior confidence test still uses the
+  original model probabilities. `(1., 1.)` disables the preference. When both
+  nudges are active, validation requires `horizontal < diagonal < cross-axis
+  weight`; a horizontal partner can discount a vertical choice by the
+  cross-axis weight, and the inequality keeps that vertical ahead of an
+  equally likely diagonal in the calibrated ordering. It does not override
+  model evidence or later safety checks. The preference is inactive in v1,
+  search, Single Mode and playability-disabled generation.
 
 `raw_decisions` includes `center_view_blocked_events`, `center_view_redraws`,
-`center_view_decode_fallbacks`, and `arrow_cross_axis_weighted` when their
-respective controls are active. `timing_double_margin` counts model decisions
+`center_view_decode_fallbacks`, `arrow_cross_axis_weighted` and
+`arrow_direction_family_weights` when their respective controls are active.
+`timing_double_margin` counts model decisions
 in `promoted_events` and `evidence_blocked`; `timing_postprocessing` counts
 fill decisions in `double_margin_fill_promoted` and
 `double_margin_fill_evidence_blocked` before later merges or removals.
@@ -954,16 +968,16 @@ target and result for each checked pass; `budget_suppressed_passes` counts
 those skipped due to the notes budget. See the
 [CPU calibration](baseline.md#2026-12-05--notes-budget-and-doubles-calibration)
 for the measured thinning. No tested margin met the per-band targets; the
-margin and both evidence floors stay at zero, and the cut-axis weight stays
-at one.
+margin and both evidence floors stay at zero. The cut-axis weight still stayed
+at one in that calibration; the later AX activation below supersedes it.
 
 ### Accent doubles and shared fast swings (2026-12-05)
 
-These experimental controls apply only to resolved forward playability runs
+These controls apply only to resolved forward playability runs
 outside Single Mode. They do not change v1, search mode, model-selected audio
 frames, hand assignments, or the notes-denominated density budget.
 
-- `v2_accent_double_fraction = 0.`: a positive finite fraction promotes strong
+- `v2_accent_double_fraction = .08`: a positive finite fraction promotes strong
   onset-matched single events to two-hand doubles by spending weaker
   subdivision-fill singles nearby. The exchange protects model/coverage and
   structural events, section endpoints, silence/entry intervals and live gap
@@ -973,7 +987,7 @@ frames, hand assignments, or the notes-denominated density budget.
   anchor while unrelated notes still snap. `timing_postprocessing.accent_doubles`
   reports eligible, promoted, unserved and removed donor counts plus the
   before/after timing note totals.
-- `v2_shared_fast_swings = False`: when enabled, exact-time unstacked directed
+- `v2_shared_fast_swings = True`: when enabled, exact-time unstacked directed
   fast doubles can be recut to matching vertical pairs (`0/0` or `1/1`). The
   pass requires unambiguous directed predecessors and successors, permits at
   most one 45-degree step per hand, checks physical clearance, flow/counter
@@ -1001,6 +1015,17 @@ paths never read the key. Calibrated to −15.6% mean output NPS (settings 5–8
 on the five-song set; see the
 [density calibration](baseline.md#2026-12-06--output-density-calibration-15-nps-and-playtest-verdict)
 for the measurement ladder.
+
+### AX cut-axis and vertical-first arrows (2026-12-06)
+
+Production forward generation now uses the player-approved AX direction
+configuration: cross-axis coupling `.8`, pair window `.25 s`, diagonal weight
+`.7` and horizontal weight `.45`. Density, accent doubles, shared fast swings,
+timing selection, hand assignment, safety repair and package formats are the
+unchanged DS behavior. The merged final playtest skipped separate coupling-only
+and preference-only arms at the player's request; the evidence and validation
+limits are recorded in the
+[AX activation](baseline.md#2026-12-06--ax-cut-axis-and-vertical-first-playtest-activation).
 
 ## Packages and diagnostics
 
