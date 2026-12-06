@@ -99,8 +99,8 @@ v2_timing_double_mass_floor = 0.  # minimum absolute P2 for promotion
 # Note-neutral accent doubles: strong detected onsets on existing singles become
 # doubles by spending one nearby weak subdivision fill each; chart-wide cap as a
 # fraction of pre-exchange events. 0 disables; inactive in Single Mode.
-v2_accent_double_fraction = 0.
-v2_shared_fast_swings = False
+v2_accent_double_fraction = .08
+v2_shared_fast_swings = True
 # Output-density calibration: scales the effective beat intensity in v2 forward
 # generation (fill budget and, through the shared dial, the movement-speed cap).
 # 1 keeps the app's Beat Intensity field unscaled; 0.85 was calibrated 2026-12-06

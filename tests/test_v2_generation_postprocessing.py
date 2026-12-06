@@ -1800,6 +1800,9 @@ def test_onset_coverage_respects_entry_gate_and_silence(song, timing_defaults, m
 
 
 def test_onset_coverage_flag_off_and_skippable(song, timing_defaults, monkeypatch):
+    # fraction 0 keeps onset detection exclusive to the fill under test; the
+    # accent exchange legitimately reads peaks when active
+    monkeypatch.setattr(config, "v2_accent_double_fraction", 0.)
     called = []
     monkeypatch.setattr(post, "_detect_onset_peaks",
                         lambda path: called.append(1) or (np.asarray([6.]), np.asarray([.9]),

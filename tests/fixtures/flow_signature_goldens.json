@@ -22,20 +22,20 @@
   },
   "fixtures": {
     "astronomia": {
-      "distance": 6.571568129653876,
+      "distance": 6.526639867571892,
       "counts": {
         "notes": 581,
         "inner_y1_fast": 0,
         "inner_y1_terminal": 0,
-        "inner_y2_fast": 76,
-        "inner_y2_terminal": 1,
-        "top_horizontal": 14,
-        "top_horizontal_fast": 13,
-        "top_horizontal_terminal": 1,
-        "mid_horizontal_fast": 13,
-        "inner_top_horizontal_fast": 3,
-        "bottom_down_fast": 98,
-        "same_x_triples": 88
+        "inner_y2_fast": 75,
+        "inner_y2_terminal": 2,
+        "top_horizontal": 20,
+        "top_horizontal_fast": 18,
+        "top_horizontal_terminal": 2,
+        "mid_horizontal_fast": 17,
+        "inner_top_horizontal_fast": 6,
+        "bottom_down_fast": 96,
+        "same_x_triples": 101
       },
       "audits": {
         "directions": {
@@ -49,28 +49,28 @@
       "pattern_audit": {
         "eligible": 581,
         "center_middle": 0,
-        "horizontal": 55,
-        "unprepared_boundary": 14,
-        "upper_center_down": 3,
-        "top_horizontal": 13
+        "horizontal": 68,
+        "unprepared_boundary": 16,
+        "upper_center_down": 6,
+        "top_horizontal": 18
       },
       "notes_out": 581
     },
     "heeartbeeat": {
-      "distance": 5.640991045923349,
+      "distance": 6.331455272449729,
       "counts": {
         "notes": 497,
         "inner_y1_fast": 0,
-        "inner_y1_terminal": 6,
-        "inner_y2_fast": 64,
-        "inner_y2_terminal": 3,
-        "top_horizontal": 11,
-        "top_horizontal_fast": 11,
+        "inner_y1_terminal": 5,
+        "inner_y2_fast": 62,
+        "inner_y2_terminal": 5,
+        "top_horizontal": 10,
+        "top_horizontal_fast": 10,
         "top_horizontal_terminal": 0,
-        "mid_horizontal_fast": 8,
-        "inner_top_horizontal_fast": 7,
-        "bottom_down_fast": 74,
-        "same_x_triples": 102
+        "mid_horizontal_fast": 12,
+        "inner_top_horizontal_fast": 6,
+        "bottom_down_fast": 81,
+        "same_x_triples": 108
       },
       "audits": {
         "directions": {
@@ -84,10 +84,10 @@
       "pattern_audit": {
         "eligible": 497,
         "center_middle": 0,
-        "horizontal": 31,
-        "unprepared_boundary": 34,
-        "upper_center_down": 15,
-        "top_horizontal": 11
+        "horizontal": 34,
+        "unprepared_boundary": 28,
+        "upper_center_down": 11,
+        "top_horizontal": 10
       },
       "notes_out": 497
     }

@@ -28,8 +28,9 @@ The v2 center-view rule prevents middle-row center notes before close
 followers in forward generation. Forward subdivision fills budget notes,
 not onsets, when playability is on. Optional timing doubles and soft cut-axis
 coupling do not add model timing events or hand balancing. Accent-double
-exchange and guarded shared fast swings are implemented opt-ins but stay off
-after failing the December 5 release gates.
+exchange and guarded shared fast swings are on by default since
+2026-12-06 (accent .08, shared swings) after player approval overrode the
+failed automated gates; see docs/baseline.md.
 Output density is calibrated by v2_density_scale (0.85), which scales the
 beat intensity the fill budget and speed cap see in v2 forward generation.
 The five v1 presets remain selectable legacy options in the app and CLI

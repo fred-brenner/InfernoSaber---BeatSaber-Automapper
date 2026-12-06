@@ -2895,6 +2895,20 @@ not the calibration); a new test pins the density-scale/cap coupling itself.
 
 WSL CPU verification and receipts: `runs/ds085/`, `runs/di76/`, `runs/di62/`,
 `movement_demand.json` and `intensity_probe_nps.json` under
-`../devin-artifacts/vision-hands-20261204/`. Playtest of the reduced-density
-output — especially combined with the validated levers — is the pending
-player-approval step.
+`../devin-artifacts/vision-hands-20261204/`.
+
+**Activation (2026-12-06, player-approved).** The playtest of `ds085comb` —
+accent fraction .08 + shared fast swings on top of the density scale — was
+approved as the production feel ("DS feels right"). Both levers are therefore
+now on by default: `v2_accent_double_fraction = .08` and
+`v2_shared_fast_swings = True`. Context that stands: the 2026-12-05 automated
+gates formally failed (high-speed shared-onset overshoot, movement-only lift
+below +3, paired note growth in some baseline bands, insufficient low-speed
+coverage). The density calibration makes the note-growth concern moot in
+practice — the `ds085comb` arm measures 0.80–0.89 of pre-scale control NPS per
+setting with zero flow/fast-counter/overlap audit residuals across all 20
+decoded charts — and the player verdict is the arbiter the gates feed into.
+Low-speed maps are barely affected by either lever (no recuts and few
+promotions below 5 NPS in measurement), so the coverage gap carries little
+risk. The structural direction findings (fast lateral stress, bimanual
+divergence) remain open work for the cut-axis design cycle.

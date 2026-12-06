@@ -983,13 +983,11 @@ frames, hand assignments, or the notes-denominated density budget.
   already matched, recut and no-legal-pair counts; exported packages must be
   decoded independently before counting a recut as surviving.
 
-Both controls remain off. The paired CPU calibration increased shared onsets
-but missed the release gates: insufficient 3–5 NPS coverage, high-speed shared
-onsets above the chart-median target band, paired note growth in at least one
-baseline band, and only a 1.1-point fast same-vertical lift for movement alone.
-See the
-[accent/shared-swing calibration](baseline.md#2026-12-05--accent-doubles-and-shared-fast-swings-calibration)
-before enabling either control experimentally.
+Both controls are **on by default since 2026-12-06** (`v2_accent_double_fraction = .08`,
+`v2_shared_fast_swings = True`), player-approved on top of the density
+calibration; the paired CPU calibration evidence and the automated gate
+context are in the
+[accent/shared-swing calibration](baseline.md#2026-12-05--accent-doubles-and-shared-fast-swings-calibration).
 
 
 ### Output-density calibration (2026-12-06)
