@@ -306,6 +306,12 @@ v2_arrows_variety = 0.5            # blend share of the reference bundle's arrow
 # within the pair window of the other hand's note; 1 disables; must stay > 0.
 v2_arrow_cross_axis_weight = .8
 v2_arrow_pair_window_seconds = .25
+v2_fast_horizontal_bps_percentile = 50  # forward v2: horizontal cuts (d 2/3) are recut to vertical/
+                                        # diagonal where local swing density (centered 1 s moving
+                                        # average of distinct (time, hand) swings; same-hand notes
+                                        # within min_time_diff count once) is strictly above this
+                                        # percentile of the chart's own values; higher = fewer
+                                        # fast areas; 100 disables
 # Directed family weights (diagonal, horizontal); vertical stays 1. AX playtest calibration.
 v2_arrow_direction_family_weights = (.7, .45)
 v2_arrows_reference_bundle = "../Data/model/v2_expert_noterepair-c50"  # variety (history-corrupted) arrows
