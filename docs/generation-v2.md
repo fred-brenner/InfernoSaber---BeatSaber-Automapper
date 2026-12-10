@@ -40,7 +40,7 @@ max_speed=5 inferno_model=fav_15 python main.py
 `inferno_model` and the Python `main(use_model=...)` argument select the mapper:
 `v2_expert` when unset, or one of the five legacy v1 presets (`fav_15`,
 `pp3_15`, `easy_15`, `hard_15`, `expert_15`). A v1 preset downloads its model
-folder from Hugging Face on first use and runs the unchanged legacy generator —
+folder from Hugging Face on first use and runs the legacy generator —
 no v2 postprocessing — writing per-difficulty `1234_<speed>_<name>` folders
 that combine into `12345_*` packages exactly like the v2 path. `max_speed=5` on the command line
 requests 5 retained colored notes per second under v2 (the legacy difficulty

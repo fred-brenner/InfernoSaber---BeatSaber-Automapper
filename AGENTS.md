@@ -43,7 +43,7 @@ surviving colored notes in both v2 and legacy output; intro/outro walls
 remain governed by existing obstacle rules.
 The five v1 presets remain selectable legacy options in the app and CLI
 (`fav_15`, `pp3_15`, `easy_15`, `hard_15`, `expert_15`); a v1 selection
-downloads its model folder on demand and runs the unchanged legacy pipeline
+downloads its model folder on demand and runs the legacy pipeline
 to per-difficulty `1234_*` folders, which combine into `12345_*` packages
 (folder + ZIP) like the v2 path. Each song's `12345_*` package is assembled
 and exported to the Beat Saber library (when the export flag/path is set) as
