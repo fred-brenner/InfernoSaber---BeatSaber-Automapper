@@ -38,6 +38,9 @@ Accent-double exchange and guarded shared fast swings are on by default since
 failed automated gates; see docs/baseline.md.
 Output density is calibrated by v2_density_scale (0.85), which scales the
 beat intensity the fill budget and speed cap see in v2 forward generation.
+Generation trims bombs outside the inclusive span between the first and last
+surviving colored notes in both v2 and legacy output; intro/outro walls
+remain governed by existing obstacle rules.
 The five v1 presets remain selectable legacy options in the app and CLI
 (`fav_15`, `pp3_15`, `easy_15`, `hard_15`, `expert_15`); a v1 selection
 downloads its model folder on demand and runs the unchanged legacy pipeline

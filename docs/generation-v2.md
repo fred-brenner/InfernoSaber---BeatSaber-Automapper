@@ -471,6 +471,12 @@ how `add_obstacle_flag` gates all walls; learned hazard decoding still
 emits bombs only when `v2_walls_heuristic = False` and
 `v2_hazard_bombs_enabled` allow it.
 
+After all note postprocessing, `_finalize` trims every bomb family to the
+inclusive interval from the first to the last surviving colored note. This
+keeps note-free intros and outros free of bombs even when the final forward
+audit drops a boundary note, while walls stay governed by their own intro and
+clearance rules; charts without colored notes export no bombs.
+
 The same-day wall clearance hardening closes two containment gaps: the lane
 scan now gives notes off the event grid (onset-snapped notes, multiplier
 copies) their own one-note groups — previously invisible, they could be
