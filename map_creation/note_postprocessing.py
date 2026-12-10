@@ -2,6 +2,34 @@ from tools.config import config
 import random
 
 
+def trim_legacy_bombs(notes, timings):
+    colored_times = []
+    for idx, row in enumerate(notes):
+        for n in range(int(len(row) / 4)):
+            if row[n * 4 + 2] in (0, 1):
+                colored_times.append(timings[idx])
+                break
+
+    if colored_times:
+        first_note_time = min(colored_times)
+        last_note_time = max(colored_times)
+    else:
+        first_note_time = None
+        last_note_time = None
+
+    trimmed_notes = []
+    for idx, row in enumerate(notes):
+        keep_bombs = (first_note_time is not None
+                      and first_note_time <= timings[idx] <= last_note_time)
+        trimmed_row = []
+        for n in range(int(len(row) / 4)):
+            note = row[n * 4:(n + 1) * 4]
+            if note[2] != 3 or keep_bombs:
+                trimmed_row.extend(note)
+        trimmed_notes.append(trimmed_row)
+    return trimmed_notes
+
+
 def remove_double_notes(notes_all):
     for idx, notes in enumerate(notes_all):
         # each "notes" is one

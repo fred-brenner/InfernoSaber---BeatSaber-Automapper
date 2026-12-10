@@ -5,7 +5,7 @@ import aubio
 import os
 import shutil
 
-from map_creation.note_postprocessing import remove_double_notes
+from map_creation.note_postprocessing import remove_double_notes, trim_legacy_bombs
 from map_creation.sanity_check import sanity_check_notes, improve_timings
 from map_creation.gen_obstacles import calculate_obstacles
 # from map_creation.gen_sliders import calculate_sliders
@@ -121,6 +121,7 @@ def decode_class_keys(encoded):
 
 
 def notes_to_json(notes, timings):
+    notes = trim_legacy_bombs(notes, timings)
     note_json = ""
     for idx in range(len(notes)):
         for n in range(int(len(notes[idx]) / 4)):
