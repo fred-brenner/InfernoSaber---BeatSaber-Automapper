@@ -1027,6 +1027,34 @@ and preference-only arms at the player's request; the evidence and validation
 limits are recorded in the
 [AX activation](baseline.md#2026-12-06--ax-cut-axis-and-vertical-first-playtest-activation).
 
+### Horizontal cuts in dense passages
+
+In v2 forward playability generation, `v2_fast_horizontal_bps_percentile = 50`
+forbids horizontal colored cuts (`d` 2/3) where local swing density is
+strictly above the chart's own percentile. Density counts physical swings in
+`[t - 0.5 s, t + 0.5 s)` and divides by the full one-second window, even at
+the ends. Consecutive same-hand notes within `min_time_diff` (normally
+`.02 s`) count as one swing; opposite-hand doubles count as two. Ties at the
+cutoff are not dense. Higher percentiles mark fewer areas; `100` disables the
+rule without building a profile. This setting is independent of song BPM
+and the fixed same-hand gap used by the fast-counter rule.
+
+The chart's density profile is computed in one batch after onset snapping
+and the intro floor, then frozen. A drop-free first pass tries vertical,
+then diagonal cuts in the current cell before trying nearby cells. Later
+hard repair may drop a note only after bounded repair attempts fail under
+the default repair policy. Pattern repair, learned expansion and emphasis
+cannot reintroduce dense horizontals. Final validation uses the same
+profile and removes any residual offender plus its dependent objects, then
+re-audits the survivors. Dots and slow horizontals are outside the ban.
+Legacy v1, search mode and playability-off generation are unchanged.
+
+Reports include the profile in `fast_horizontal`, the early pass in
+`forward_postprocessing.fast_horizontal`, `horizontal_fast` in hard-drop
+receipts, `expansion_clearance.rejected_fast_horizontal`,
+`note_emphasis.rejected.fast_horizontal`, and the pre-cleanup final-audit
+count `playability_findings.fast_horizontal_residual`.
+
 ## Packages and diagnostics
 
 Default output remains Beat Saber **3.2.0**: notes, bombs, walls, basic lighting,

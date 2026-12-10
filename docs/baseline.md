@@ -2957,3 +2957,65 @@ flow-signature comparison selection: **141 passed**. Full CPU suite:
 **2298 passed, 12 opt-in comparison tests deselected**. The ten pipeline-v2
 corpus/model comparison tests remain opt-in and were not run. GPU execution,
 model retraining and any stricter direction calibration remain unverified.
+
+## 2026-12-10 - fast horizontal ban in dense v2 passages
+
+**AX probe.** The 20 installed AX playtest charts contain 23,480 colored notes
+and 1,277 horizontal cuts. This read-only cross-check matched the independent
+classifier at all three percentiles:
+
+| Percentile | Dense horizontal cuts | Share of all notes | Worst chart share |
+| --- | ---: | ---: | ---: |
+| 50 | 615 | 2.62% | 7.3% |
+| 60 | 475 | 2.02% | 7.3% |
+| 75 | 278 | 1.18% | 3.2% |
+
+**Seeded verification.** WSL CPU generation ran the same five songs at
+settings 5-8 with the current AX defaults and identical per-chart RNG seeds.
+The only setting difference was percentile 100 (control) versus 50
+(candidate). All 20 pairs matched before repair, including note IDs, times,
+hands, cells and directions, as well as decode counts, onset-snap summaries
+and intro-floor drops. All 40 exported charts decoded and passed the
+center-view, same-hand flow, fast-counter and overlap audits. The output
+reports confirmed that the control never built a profile and the candidate
+used percentile 50 on every chart.
+
+Candidate note counts as a percentage of the paired AX control (also the
+NPS ratio for the same song duration):
+
+| Song | 5 | 6 | 7 | 8 |
+| --- | ---: | ---: | ---: | ---: |
+| Night raid with a dragon | 98.81% | 100.00% | 100.00% | 99.84% |
+| BWB - Break the Horizon | 100.00% | 99.94% | 99.86% | 100.32% |
+| BWB - No Sleep | 100.17% | 100.45% | 100.13% | 99.76% |
+| Lola Blanc - Angry Too | 100.00% | 100.09% | 100.00% | 99.84% |
+| Bunker Machen Laut | 99.59% | 100.00% | 99.89% | 100.17% |
+| Mean of paired ratios | 99.71% | 100.10% | 99.98% | 99.99% |
+
+**Density gate: pass.** All individual ratios were within 3%. Mean chart
+NPS was 5.2482 (control) versus 5.2462 (candidate), a 0.04% decrease, and
+pooled note counts were 22,237 versus 22,228. The early pass seeded 184
+dense horizontals and made 1,164 edits including flow repairs to successors;
+342 edits moved the note to a different cell and four attempts were deferred.
+Of the 184 originally flagged notes, 178 survived with a nonhorizontal cut;
+six were removed by the existing overlap pass, including two the control
+also dropped. There were no early drops, no hard-direction drops attributed
+to a dense horizontal, no copy rejections attributed to this rule, and no
+final-net drops or frozen-profile residuals.
+
+**Profile drift and runtime.** An independent profile rebuilt from exported
+notes found 541 dense horizontals in the control and 14 in the candidate.
+All 14 were on Lola Blanc - Angry Too at setting 6 (1.31% of its notes):
+the rebuilt cutoff fell from 11 to 10 BPS after repair. They were not dense
+under the frozen profile used in generation. The two CPU generation arms
+ran in 117.9 s and 127.5 s, respectively; aggregate forward repair took
+7.83 s and 7.48 s, and candidate profile builds took 8.2 ms total. These are
+single-run timings, not a performance benchmark.
+
+**Verification and release boundary.** The full CPU suite passed (2,332
+passed, 12 opt-in comparisons deselected); both frozen flow-signature
+comparisons passed unchanged. The paired captures and JSON report are under
+`../devin-artifacts/vision-hands-20261204/runs/fh050-seeded/` and
+`../devin-artifacts/vision-hands-20261204/runs/fh100-seeded/`.
+This is automated evidence, not player approval. No playtest packages were
+installed and nothing was pushed or released.

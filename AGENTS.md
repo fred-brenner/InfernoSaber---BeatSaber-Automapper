@@ -29,8 +29,11 @@ followers in forward generation. Forward subdivision fills budget notes,
 not onsets, when playability is on. Optional timing doubles do not add model
 timing events or hand balancing. Player-approved AX arrow shaping is active in
 standard forward generation: cross-axis coupling .8/.25 s plus vertical-first
-directed weights (diagonal .7, horizontal .45). Accent-double
-exchange and guarded shared fast swings are on by default since
+directed weights (diagonal .7, horizontal .45).
+Forward v2 also recuts horizontal arrows in chart-relative dense passages
+using a frozen local swing-density profile
+(`v2_fast_horizontal_bps_percentile`, default 50; 100 disables).
+Accent-double exchange and guarded shared fast swings are on by default since
 2026-12-06 (accent .08, shared swings) after player approval overrode the
 failed automated gates; see docs/baseline.md.
 Output density is calibrated by v2_density_scale (0.85), which scales the
