@@ -119,6 +119,7 @@ class _MemberView(Sequence):
 class FlowContext:
     def __init__(self, notes):
         eps = _eps()
+        self.dense_ids = frozenset()
         self._previous = {}
         self._following = {}
         self._group = {}
@@ -299,6 +300,7 @@ def audit_patterns(notes):
     return counts
 
 
-def repair_patterns(notes, index, cap):
+def repair_patterns(notes, index, cap, horizontal_profile=None):
     from map_creation import v2_forward_patterns
-    return v2_forward_patterns.repair_patterns(notes, index, cap)
+    return v2_forward_patterns.repair_patterns(notes, index, cap,
+                                               horizontal_profile=horizontal_profile)

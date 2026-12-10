@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from . import v2_fast_horizontal as fh
 from .v2_center_view import CENTER_CATEGORIES, gap_seconds, has_follower, mask_positions
 from .v2_forward_obstacles import pattern_wall_candidates
 from .v2_timing_counts import double_gate, double_margin, event_counts, forward_playability_enabled
@@ -955,8 +956,17 @@ def _note_cleanup(run):
     if run.playability_mode == "forward":
         repair = getattr(run.postprocessors, "repair_notes", None)
         if repair is not None and run.state["notes"]:
+            started = perf_counter()
+            profile = fh.build_profile(run.state["notes"])
+            run.result.diagnostics["fast_horizontal"] = fh.summary(
+                profile, perf_counter() - started)
+            kwargs = {}
+            if profile is not None:
+                run.state[fh.STATE_KEY] = profile
+                if "horizontal_profile" in inspect.signature(repair).parameters:
+                    kwargs["horizontal_profile"] = profile
             run.result.diagnostics["forward_postprocessing"] = repair(
-                run.state["notes"], rng=run.rng, logger=run.logger)
+                run.state["notes"], rng=run.rng, logger=run.logger, **kwargs)
     fast_dir = getattr(run.postprocessors, "apply_fast_direction_rules", None)
     if fast_dir is not None and run.state["notes"] \
             and float(getattr(config, "v2_fast_gap_seconds", .2) or 0.) > 0:
@@ -1283,6 +1293,7 @@ def _finalize(run):
         "arcs": len(run.state["arcs"]), "lighting_events": len(run.state["lighting"])}
     run.state.pop("_arc_options", None)
     run.state.pop("_tracks", None)
+    run.state.pop(fh.STATE_KEY, None)
     run.state.pop("_occupancy", None)
     run.result.diagnostics.update(export_ready=True, production_validated=True, safety_reviewed=False,
                                   gameplay_validated=False,
@@ -1371,10 +1382,14 @@ def _validate_state(state, duration, *, playability_mode="search"):
             raise ValueError("Invalid final v2 lighting event")
     if playability_mode == "forward":
         from .v2_forward_directions import audit_directions, audit_overlaps
+        profile = state.get(fh.STATE_KEY)
+        dense = fh.dense_horizontal_ids(state["notes"], profile)
+        if profile is not None:
+            findings["fast_horizontal_residual"] = len(dense)
         direction = audit_directions(state["notes"])
         overlap = audit_overlaps(state["notes"])
         residual = {*direction["flow"], *direction["fast_counter"],
-                    *overlap["overlap"]}
+                    *overlap["overlap"], *dense}
         if residual:
             # Last net: drop the stragglers the bounded passes could not
             # repair instead of failing the package — plus the chains and
@@ -1406,11 +1421,15 @@ def _validate_state(state, duration, *, playability_mode="search"):
                        for chain in state["chains"])
                 or any(not set(arc.get("endpoint_ids", ())) <= remaining_ids
                        for arc in state["arcs"]))
+            horizontal_remaining = fh.dense_horizontal_ids(state["notes"], profile)
             if (direction["flow"] or direction["fast_counter"]
-                    or overlap["overlap"] or dangling):
-                raise ValueError(
-                    "Final forward direction audit contains enabled flow, "
-                    "fast-counter or same-cell overlap violations")
+                    or overlap["overlap"] or horizontal_remaining or dangling):
+                message = ("Final forward direction audit contains enabled flow, "
+                           "fast-counter or same-cell overlap violations")
+                if profile is not None:
+                    message = ("Final forward direction audit contains enabled flow, "
+                               "fast-counter, fast-horizontal or same-cell overlap violations")
+                raise ValueError(message)
         from .v2_postprocessing import clearance_violations
         findings["clearance"] = clearance_violations(state["notes"])
         from . import v2_forward_flow as flow

@@ -35,6 +35,7 @@ class DensityProfile:
     cutoff: float
     percentile: float
     window: float
+    dense_event_share: float
 
     def local_bps(self, times) -> np.ndarray:
         return _local_bps(self.events, times, self.window)
@@ -49,8 +50,9 @@ class DensityProfile:
 def _local_bps(events, times, window):
     times = np.asarray(times, dtype=np.float64)
     radius = window / 2.
-    return (np.searchsorted(events, times + radius, side="left")
-            - np.searchsorted(events, times - radius, side="left")) / window
+    # Keep a swing at either exact boundary on the intended side despite roundoff.
+    return (np.searchsorted(events, times + radius - _TOL, side="left")
+            - np.searchsorted(events, times - radius - _TOL, side="left")) / window
 
 
 def swing_event_times(notes, eps=None) -> np.ndarray:
@@ -79,8 +81,10 @@ def build_profile(notes, percentile=None, window=WINDOW_SECONDS) -> DensityProfi
     if events.size < 2 or events[-1] == events[0]:
         return None
     events.setflags(write=False)
-    cutoff = float(np.percentile(_local_bps(events, events, window), percentile))
-    return DensityProfile(events, cutoff, float(percentile), float(window))
+    per_event = _local_bps(events, events, window)
+    cutoff = float(np.percentile(per_event, percentile))
+    share = float(np.count_nonzero(per_event > cutoff + _TOL) / events.size)
+    return DensityProfile(events, cutoff, float(percentile), float(window), share)
 
 
 def dense_ids(notes, profile) -> set:
@@ -109,8 +113,7 @@ def dense_horizontal_ids(notes, profile) -> list:
 def summary(profile, seconds=0.) -> dict:
     if profile is None:
         return {"active": False}
-    dense = profile.dense_mask(profile.events)
     return {"active": True, "percentile": float(profile.percentile),
             "cutoff_bps": float(profile.cutoff), "events": int(len(profile.events)),
-            "dense_event_share": float(np.count_nonzero(dense) / len(profile.events)),
+            "dense_event_share": float(profile.dense_event_share),
             "seconds": float(seconds)}

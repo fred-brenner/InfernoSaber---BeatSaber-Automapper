@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from tools.config import config
+from map_creation import v2_fast_horizontal as fh
 from map_creation.v2_forward_clearance import LocalNoteIndex
 from map_creation.v2_forward_directions import DirectionGuard
 
@@ -80,18 +81,24 @@ def validate_expansions(state, song, logger=None):
         context = flow.FlowContext(notes)
         flow_skipped = sum(not flow.accepts_added(context, note)
                            for note in batch)
+    profile = state.get(fh.STATE_KEY)
+    dense_horizontal = fh.dense_horizontal_ids(batch, profile)
     clear = (anchored and not banned and not center_chain and not flow_skipped and not center_blocked
+             and not dense_horizontal
              and guard["index"].accepts_many([*batch, *samples])
              and guard["direction"].check(batch) is None)
+    diagnostics = {"rejected_copies": len(batch) if not clear else 0,
+                   "rejected_chains": len(new_chains) if not clear else 0,
+                   "flow_skipped": flow_skipped,
+                   "center_view_skipped": int(center_blocked)}
+    if profile is not None:
+        diagnostics["rejected_fast_horizontal"] = len(batch) if dense_horizontal else 0
     if not clear:
         drop = {note["id"] for note in batch}
         drop_chains = {chain["id"] for chain in new_chains}
         state["notes"] = [note for note in notes if note["id"] not in drop]
         state["chains"] = [chain for chain in chains if chain["id"] not in drop_chains]
-        return {"rejected_copies": len(batch),
-                "rejected_chains": len(new_chains),
-                "flow_skipped": flow_skipped,
-                "center_view_skipped": int(center_blocked)}
+        return diagnostics
     if batch:
         guard["index"].add_many(batch)
         guard["direction"].add_many(batch)
@@ -100,9 +107,7 @@ def validate_expansions(state, song, logger=None):
         guard["accepted_chains"].add(chain["id"])
     if samples:
         guard["index"].add_many(samples)
-    return {"rejected_copies": 0, "rejected_chains": 0,
-            "flow_skipped": flow_skipped,
-            "center_view_skipped": int(center_blocked)}
+    return diagnostics
 
 
 def drop_guard(state):
@@ -174,6 +179,8 @@ class _ForwardGate:
                      or getattr(config, "v2_playability_reach", False))
                 and any(_forbidden(note) for note in proposed)):
             return "forbidden_cut"
+        if fh.dense_horizontal_ids(proposed, self.state.get(fh.STATE_KEY)):
+            return "fast_horizontal"
         from map_creation.v2_center_view import blocks_view
         if blocks_view(self.notes, proposed):
             return "center_view"

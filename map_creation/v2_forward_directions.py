@@ -23,6 +23,7 @@ import math
 import numpy as np
 
 from tools.config import config
+from map_creation import v2_fast_horizontal as fh
 
 _TOL = 1e-9
 _MAX_PROPOSALS = 72
@@ -298,7 +299,7 @@ def _overlap_conflicts(index, note, ignore_ids, same_hand, cross):
     return False
 
 
-def _arrow_order(note, pred):
+def _arrow_order(note, pred, *, ban_horizontal=False):
     from map_creation import v2_postprocessing as post
     original = note["d"]
     arrows = [original]
@@ -309,10 +310,15 @@ def _arrow_order(note, pred):
     arrows += sorted((d for d in range(8) if d not in set(arrows)),
                      key=lambda d: (post._step_distance(d, original),
                                     d in (4, 5, 6, 7), d))
+    if ban_horizontal:
+        arrows = [d for d in arrows if d not in fh.HORIZONTAL]
+        if original in fh.HORIZONTAL:
+            arrows.sort(key=lambda d: d not in (0, 1))
     return arrows
 
 
-def enforce_directions(notes, index, *, can_place=None):
+def enforce_directions(notes, index, *, can_place=None, horizontal_profile=None,
+                       horizontal_only=False):
     """Chronologically repair every enabled flow/fast-counter violation.
 
     ``can_place`` can reject any proposal before local collision checks.
@@ -338,17 +344,39 @@ def enforce_directions(notes, index, *, can_place=None):
     eps, flow_on, _, fast, counter_on, reach_on, same_hand, cross = _gates()
     stats = {"attempted": 0, "proposals": 0, "changed": 0, "relocated": 0,
              "dropped": 0, "dropped_notes": []}
-    if not notes or not (flow_on or counter_on):
+    if horizontal_profile is not None:
+        stats["dense_horizontal"] = 0
+        if horizontal_only:
+            stats["unresolved"] = 0
+    drop_only = getattr(config, "v2_hard_direction_policy", "repair") == "drop"
+    if horizontal_only and (horizontal_profile is None or drop_only):
+        return stats
+    if not notes:
         return stats
     pattern = flow.enabled()
     view = _ordered(notes)
-    detected = _detect(view)
+    dense = set()
+    horizontal_ids = set()
+    if horizontal_profile is not None:
+        if horizontal_only:
+            horizontal_ids = set(fh.dense_horizontal_ids(view, horizontal_profile))
+            stats["dense_horizontal"] = len(horizontal_ids)
+            if not horizontal_ids:
+                return stats
+            dense = fh.dense_ids(view, horizontal_profile)
+        else:
+            dense = fh.dense_ids(view, horizontal_profile)
+            horizontal_ids = {note["id"] for note in view
+                              if note["id"] in dense and note["d"] in fh.HORIZONTAL}
+            stats["dense_horizontal"] = len(horizontal_ids)
+    if not (flow_on or counter_on or dense):
+        return stats
+    detected = {"flow": set(), "counter": set()} if horizontal_only else _detect(view)
     fast_ids = _fast_ids(view, eps, fast)
     bounds = {0: (0, 2), 1: (1, 3)}
     diagonals = [sum(note["d"] in (4, 5, 6, 7) for note in view)]
     total = len(view)
     fraction = float(getattr(config, "v2_diagonal_max_fraction", 1.) or 0.)
-    drop_only = getattr(config, "v2_hard_direction_policy", "repair") == "drop"
     members = {hand: [note for note in view if note["hand"] == hand]
                for hand in (0, 1)}
     times = {hand: [float(note["time"]) for note in members[hand]]
@@ -361,7 +389,8 @@ def enforce_directions(notes, index, *, can_place=None):
     repaired = set()
     done = set()
     heap, in_heap = [], set()
-    for nid in detected["flow"] | detected["counter"]:
+    seeded = set(horizontal_ids) if horizontal_only else detected["flow"] | detected["counter"] | horizontal_ids
+    for nid in seeded:
         heapq.heappush(heap, (by_id[nid]["time"], nid))
         in_heap.add(nid)
 
@@ -391,14 +420,15 @@ def enforce_directions(notes, index, *, can_place=None):
         return (seq[p]["time"], seq[p]["x"], seq[p]["y"], eff)
 
     def violates(note, pred):
-        """Enabled (flow, fast-counter) violations under the live context."""
+        """Enabled flow/fast-counter/fast-horizontal violations under the live context."""
         flow_bad = (flow_on and note["d"] != 8
                     and not post._flow_legal(note["d"], pred, note["x"],
                                              note["y"], note["time"], eps))
         counter_bad = (counter_on and note["id"] in fast_ids
                        and post._counter_direction(note)
                        and not _prepared_exempt(note, pred))
-        return flow_bad, counter_bad
+        horizontal_bad = note["id"] in dense and note["d"] in fh.HORIZONTAL
+        return flow_bad, counter_bad, horizontal_bad
 
     def recheck_successors(hand, p):
         """Flag still-violating survivors whose predecessor context the
@@ -418,19 +448,24 @@ def enforce_directions(notes, index, *, can_place=None):
             nid = seq[j]["id"]
             if nid in in_heap or (nid in done and nid not in repaired):
                 continue
-            flow_bad, counter_bad = violates(seq[j], live_pred(seq[j]))
-            if flow_bad or counter_bad:
+            bad = violates(seq[j], live_pred(seq[j]))
+            if any(bad):
                 heapq.heappush(heap, (seq[j]["time"], nid))
                 in_heap.add(nid)
 
-    def drop(note, tried, flow_bad, counter_bad):
+    def drop_or_defer(note, tried, flow_bad, counter_bad, horizontal_bad):
+        if horizontal_only:
+            stats["unresolved"] += 1
+            return
         dropped.add(note["id"])
         index.remove_ids({note["id"]})
         alive[note["hand"]][pos[note["id"]]] = False
         stats["dropped"] += 1
-        stats["dropped_notes"].append(
-            {"id": note["id"], "time": note["time"], "proposals": tried,
-             "flow": flow_bad, "fast_counter": counter_bad})
+        receipt = {"id": note["id"], "time": note["time"], "proposals": tried,
+                   "flow": flow_bad, "fast_counter": counter_bad}
+        if horizontal_profile is not None:
+            receipt["horizontal_fast"] = horizontal_bad
+        stats["dropped_notes"].append(receipt)
         recheck_successors(note["hand"], pos[note["id"]])
 
     while heap:
@@ -441,18 +476,18 @@ def enforce_directions(notes, index, *, can_place=None):
         note = by_id[nid]
         hand = note["hand"]
         pred = live_pred(note)
-        flow_bad, counter_bad = violates(note, pred)
+        bad = violates(note, pred)
         if nid in repaired:
             # Bounded second chance: a note repaired once that still flags
             # is dropped directly, never re-searched. Chronological order
             # makes this unreachable — every mutation affecting a note's
             # context lands before the note itself is popped.
-            if flow_bad or counter_bad:
-                drop(note, 0, flow_bad, counter_bad)
+            if any(bad):
+                drop_or_defer(note, 0, *bad)
                 repaired.discard(nid)
             done.add(nid)
             continue
-        if not (flow_bad or counter_bad):
+        if not any(bad):
             done.add(nid)
             continue
         stats["attempted"] += 1
@@ -467,13 +502,13 @@ def enforce_directions(notes, index, *, can_place=None):
                  if (x, y) != base_cell],
                 key=lambda c: (abs(c[0] - base_cell[0]) + abs(c[1] - base_cell[1]),
                                c[1], c[0]))
+            arrows = _arrow_order(note, pred, ban_horizontal=note["id"] in dense)
+            if not pattern and diagonals[0] > total * fraction + _TOL:
+                arrows = ([d for d in arrows if d not in (4, 5, 6, 7)]
+                          + [d for d in arrows if d in (4, 5, 6, 7)])
             for x, y in cells:
                 if tried >= _MAX_PROPOSALS:
                     break
-                arrows = _arrow_order(note, pred)
-                if not pattern and diagonals[0] > total * fraction + _TOL:
-                    arrows = ([d for d in arrows if d not in (4, 5, 6, 7)]
-                              + [d for d in arrows if d in (4, 5, 6, 7)])
                 for d in arrows:
                     if tried >= _MAX_PROPOSALS:
                         break
@@ -513,7 +548,7 @@ def enforce_directions(notes, index, *, can_place=None):
             repaired.add(nid)
             recheck_successors(hand, pos[nid])
         else:
-            drop(note, tried, flow_bad, counter_bad)
+            drop_or_defer(note, tried, *bad)
         done.add(nid)
     if dropped:
         notes[:] = [note for note in notes if note["id"] not in dropped]

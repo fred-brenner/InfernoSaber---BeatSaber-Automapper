@@ -417,7 +417,7 @@ def clear_center_view(notes, *, rng=None, index=None):
     return stats
 
 
-def repair_notes(notes, *, rng=None, cap=None, logger=None):
+def repair_notes(notes, *, rng=None, cap=None, logger=None, horizontal_profile=None):
     import random
     from map_creation import v2_postprocessing as post
     rng = random if rng is None else rng
@@ -440,12 +440,18 @@ def repair_notes(notes, *, rng=None, cap=None, logger=None):
 
     fence = center_fence if center_gap > 0. else None
     with post.playability_generation_phase():
+        if horizontal_profile is not None:
+            report["fast_horizontal"] = enforce_directions(
+                notes, index, can_place=fence, horizontal_profile=horizontal_profile,
+                horizontal_only=True)
         if flow.enabled():
             report["reach"] = _reach_pass(view, index, cap, can_place=fence)
             report["collision"] = _collision_pass(view, index, can_place=fence)
             report["hard_overlap"] = enforce_overlaps(notes, index)
-            report["hard_direction"] = enforce_directions(notes, index, can_place=fence)
-            report["pattern_flow"] = flow.repair_patterns(notes, index, cap)
+            report["hard_direction"] = enforce_directions(
+                notes, index, can_place=fence, horizontal_profile=horizontal_profile)
+            report["pattern_flow"] = flow.repair_patterns(
+                notes, index, cap, horizontal_profile=horizontal_profile)
         else:
             report["direction"] = _direction_pass(view, index)
             report["reach"] = _reach_pass(view, index, cap, can_place=fence)
@@ -454,7 +460,8 @@ def repair_notes(notes, *, rng=None, cap=None, logger=None):
             report["visibility"] = _visibility_pass(view, index)
             report["center"] = clear_center_view(notes, rng=rng, index=index)
             report["hard_overlap"] = enforce_overlaps(notes, index)
-            report["hard_direction"] = enforce_directions(notes, index, can_place=fence)
+            report["hard_direction"] = enforce_directions(
+                notes, index, can_place=fence, horizontal_profile=horizontal_profile)
         center = report["center_view"] = center_view.enforce_center_view(notes, index)
         if center["moved"] or center["dropped"]:
             # Removing a center note can connect two swings that used to alternate.
@@ -467,6 +474,7 @@ def repair_notes(notes, *, rng=None, cap=None, logger=None):
                 return not (center_view.is_center(note)
                             and center_view.has_follower(note["time"], times, gap))
 
-            center["direction_recovery"] = enforce_directions(notes, index, can_place=can_place)
+            center["direction_recovery"] = enforce_directions(
+                notes, index, can_place=can_place, horizontal_profile=horizontal_profile)
     report["seconds"] = clock.monotonic() - start
     return report

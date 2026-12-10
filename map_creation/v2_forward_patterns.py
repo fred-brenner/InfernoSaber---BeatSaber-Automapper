@@ -4,6 +4,7 @@ import time as clock
 import numpy as np
 
 from tools.config import config
+from map_creation import v2_fast_horizontal as fh
 from map_creation import v2_forward_flow as flow
 from map_creation import v2_forward_lanes as lanes
 
@@ -192,6 +193,8 @@ def _check_chunk(context, index, cap, notes, pre, saved, strict, report=None,
         return _reject(report, family, "direction", notes)
     ignore = getattr(index, "_dropped", frozenset())
     for note in notes:
+        if note["id"] in context.dense_ids and note["d"] in fh.HORIZONTAL:
+            return _reject(report, family, "fast_horizontal", notes)
         if forbidden_cut(note):
             return _reject(report, family, "forbidden", notes)
         if _overlap_conflicts(index, note, ignore, same_hand, cross):
@@ -436,6 +439,8 @@ def _repair_note(context, index, cap, note, group, base, report):
                    or (previous is not None
                        and float(note["time"]) - float(previous["time"]) < fast))
     arrows = range(8) if d0 != 8 else (8,)
+    if note["id"] in context.dense_ids:
+        arrows = tuple(d for d in arrows if d not in fh.HORIZONTAL)
     ranked = []
     repetition_by_x = {x: lanes.repetition_cost(context, [dict(note, x=x)])
                        for x in range(low, high + 1)}
@@ -563,7 +568,7 @@ def _local_repair(context, index, cap, report):
             report["blocked"] += 1
 
 
-def repair_patterns(notes, index, cap):
+def repair_patterns(notes, index, cap, horizontal_profile=None):
     start = clock.monotonic()
     report = {"attempted": 0, "changed": 0, "blocked": 0, "skipped": 0,
               "proposals": 0, "lane_runs": 0, "lane_proposals": 0,
@@ -579,6 +584,7 @@ def repair_patterns(notes, index, cap):
         report["seconds"] = clock.monotonic() - start
         return report
     context = flow.FlowContext(notes)
+    context.dense_ids = frozenset(fh.dense_ids(notes, horizontal_profile))
     _lane_runs(context, index, cap, report)
     for hand in (0, 1):
         _wave_hand(context, index, cap, hand, report)

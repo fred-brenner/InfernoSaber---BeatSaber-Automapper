@@ -882,6 +882,37 @@ def test_processors_without_emphasis_hook_still_generate():
     assert result.diagnostics["final_counts"]["emphasis_copies"] == 0
 
 
+def test_forward_generate_finalizes_fast_horizontal_profile(monkeypatch):
+    from map_creation import v2_postprocessing as base
+    from map_creation import v2_fast_horizontal as fh
+    for key, value in {"v2_cleanup_note_heuristics": False,
+                       "v2_note_postprocessing_mode": "forward",
+                       "v2_playability_enabled": True, "v2_playability_priority": True,
+                       "v2_playability_reach": True, "v2_max_note_gap_seconds": 0.,
+                       "v2_notes_onset_snap": False, "v2_map_intro_no_notes_seconds": 0.,
+                       "v2_map_intro_no_hazards_seconds": 0.,
+                       "emphasize_beats_flag": False, "v2_calm_effects": False}.items():
+        monkeypatch.setattr(config, key, value)
+    monkeypatch.setattr(base, "sanity_check_timing2",
+                        lambda name, times, audio_path=None: np.asarray(times))
+    monkeypatch.setattr(base, "align_beats_on_bpm", lambda times, bpm: np.asarray(times))
+    monkeypatch.setattr(base, "fill_map_times_scale",
+                        lambda times, index=5: np.asarray(times))
+    monkeypatch.setattr(base, "_legacy_timing_features",
+                        lambda audio_path: (np.zeros((2, 2)), np.zeros((2, 2)), np.empty(0)))
+    monkeypatch.setattr(base, "remove_silent_times",
+                        lambda times, silent: np.asarray(times))
+    monkeypatch.setattr(base, "_start_end_times",
+                        lambda times, volume, onset: np.asarray(times))
+    song, vocab = audio_song(), vocabulary()
+    predictors = dummy_predictors(vocab)
+    result = generate(song, 4., predictors, lambda times: np.zeros((len(times), 16), np.float32),
+                      preparation_settings(), vocab, lighting_generator=lighting)
+    assert result.diagnostics["playability_policy"] == "forward"
+    assert "fast_horizontal" in result.diagnostics
+    assert fh.STATE_KEY not in result.state
+
+
 def test_default_wrapper_exposes_emphasis_when_legacy_mutators_skipped(monkeypatch):
     from map_creation import v2_postprocessing as base
     monkeypatch.setattr(config, "v2_cleanup_note_heuristics", False)
