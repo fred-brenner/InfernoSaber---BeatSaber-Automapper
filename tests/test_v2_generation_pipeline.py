@@ -967,6 +967,70 @@ def test_final_counts_separate_emphasis_from_learned_copies():
         n.get("kind") == "copy" and n.get("source") != "emphasis" for n in result.state["notes"])
 
 
+def _finalize_run(notes, bombs, walls=(), state_extra=None):
+    from map_creation.v2_pipeline import _finalize
+
+    state = {"notes": notes, "chains": [], "walls": list(walls), "bombs": bombs,
+             "arcs": [], "lighting": []}
+    state.update(state_extra or {})
+    run = SimpleNamespace(
+        state=state,
+        retained=deepcopy([note for note in notes if note.get("kind") == "retained"]),
+        duration=10., playability_mode="forward",
+        encoder=SimpleNamespace(metadata={}),
+        result=SimpleNamespace(diagnostics={}))
+    return _finalize(run), run
+
+
+def test_finalize_trims_bombs_to_surviving_notes():
+    from map_creation import v2_fast_horizontal as fh
+    from map_creation.v2_export import serialize_beatmap
+
+    notes = [_note(0, 2., 0, 2, kind="retained"),
+             _note(1, 4., 1, 8, kind="retained"),
+             _note(2, 8., 0, 8, kind="retained")]
+    # The frozen chart profile makes only the 2-second horizontal note a final
+    # fast-horizontal casualty; bomb trimming must happen after that removal.
+    profile = fh.DensityProfile(events=np.asarray([1.9, 2.1]), cutoff=1.5,
+                                percentile=50., window=1., dense_event_share=1.)
+    bombs = [{"time": float(time), "x": 0, "y": 0}
+             for time in (1, 3, 4, 6, 8, 9)]
+    walls = [{"time": 1., "end_time": 1.5, "x": 0, "y": 0,
+              "width": 1, "height": 5},
+             {"time": 9., "end_time": 9.5, "x": 3, "y": 2,
+              "width": 1, "height": 3}]
+    result, run = _finalize_run(notes, bombs, walls, {fh.STATE_KEY: profile})
+
+    assert [note["time"] for note in run.state["notes"]] == [4., 8.]
+    assert result.diagnostics["hard_dropped_final"] == 1
+    assert [bomb["time"] for bomb in run.state["bombs"]] == [4., 6., 8.]
+    assert result.diagnostics["final_counts"]["bombs"] == 3
+    assert run.state["walls"] == walls
+
+    v3, _ = serialize_beatmap(run.state, 120.)
+    v2, _ = serialize_beatmap(run.state, 120., "v2")
+    expected_beats = [8., 12., 16.]
+    assert [bomb["b"] for bomb in v3["bombNotes"]] == expected_beats
+    assert [note["_time"] for note in v2["_notes"]
+            if note["_type"] == 3] == expected_beats
+
+    result, run = _finalize_run(
+        [_note(0, 2., 0, 2, kind="retained")],
+        [{"time": float(time), "x": 0, "y": 0} for time in (1, 2, 9)],
+        state_extra={fh.STATE_KEY: profile})
+    assert run.state["notes"] == []
+    assert run.state["bombs"] == []
+    assert result.diagnostics["hard_dropped_final"] == 1
+    assert result.diagnostics["final_counts"]["bombs"] == 0
+
+    result, run = _finalize_run(
+        [_note(10, 4., 1, 8, kind="retained")],
+        [{"time": float(time), "x": 0, "y": 0} for time in (3, 4, 5)])
+    assert [note["time"] for note in run.state["notes"]] == [4.]
+    assert [bomb["time"] for bomb in run.state["bombs"]] == [4.]
+    assert result.diagnostics["final_counts"]["bombs"] == 1
+
+
 def test_legacy_cleanup_opt_in_does_not_double_expand(monkeypatch):
     from map_creation import v2_postprocessing as base
     monkeypatch.setattr(config, "v2_cleanup_note_heuristics", True)

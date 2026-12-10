@@ -1268,6 +1268,16 @@ def _finalize(run):
         raise ValueError("A downstream stage changed retained notes")
     playability_findings = _validate_state(
         run.state, run.duration, playability_mode=run.playability_mode)
+    # Forward final validation may drop boundary notes, so earlier hazard
+    # placement cannot know the surviving intro/outro endpoints.
+    note_times = [note["time"] for note in run.state["notes"]]
+    if note_times:
+        first_note_time = min(note_times)
+        last_note_time = max(note_times)
+        run.state["bombs"] = [bomb for bomb in run.state["bombs"]
+                              if first_note_time <= bomb["time"] <= last_note_time]
+    else:
+        run.state["bombs"] = []
     run.result.diagnostics["playability_policy"] = run.playability_mode
     run.result.diagnostics["playability_strict_validated"] = (
         run.playability_mode == "search"

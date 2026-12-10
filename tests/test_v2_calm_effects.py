@@ -300,6 +300,14 @@ def test_generate_fills_long_note_free_gaps_with_decorative_pulses(monkeypatch):
 
     # every bomb is a calm pulse (heuristic mode emits none) — all ≥ edge margin
     assert all(clear_of_notes(bomb["time"]) for bomb in result.state["bombs"])
+    ordered_notes = sorted(note_times)
+    long_gaps = [(before, after)
+                 for before, after in zip(ordered_notes, ordered_notes[1:])
+                 if after - before >= config.v2_calm_effects_min_gap_seconds]
+    assert long_gaps
+    assert any(before < bomb["time"] < after
+               for before, after in long_gaps
+               for bomb in result.state["bombs"])
     flashes = [event for event in result.state["lighting"] if event["value"] == 6]
     assert flashes and all(event["type"] in (2, 3) and clear_of_notes(event["time"])
                            for event in flashes)
