@@ -26,7 +26,12 @@ Fast is chart-relative local density, not musical BPM and not the fixed
 
 - A physical swing event is a distinct `(time, hand)` pair. Simultaneous
   same-hand stack members collapse to one event. Simultaneous red/blue
-  notes remain two physical swings.
+  notes remain two physical swings. "Simultaneous" uses the project's
+  stack tolerance `min_time_diff` (.02 s): a same-hand note starts a new
+  event only when it is more than .02 s after the previous same-hand note.
+  (Builder call: learned-expansion copies sit .005-.02 s after their
+  anchor, so exact-time matching would count every stack copy as an extra
+  swing.)
 - Density is evaluated per generated chart (one song at one app setting),
   never pooled across songs or difficulties.
 - A time's local BPS is a simple moving average: the number of swing
@@ -92,15 +97,23 @@ direction-search implementation:
    one, fast horizontal notes become hard violations and horizontal
    arrows are excluded from every candidate for a fast note. A note being
    recut away from horizontal tries vertical arrows before diagonal ones
-   (the player's standing vertical, then diagonal, then horizontal
-   preference); other fast notes keep their existing candidate order minus
-   horizontals. The existing bounded cell/arrow search, collision, reach,
-   center-view, flow and drop-as-last-resort semantics are unchanged.
+   within each candidate cell, and cells keep the existing nearest-first
+   order (builder call: a diagonal in the incumbent cell beats a vertical
+   one cell away, keeping displacement minimal); other fast notes keep
+   their existing candidate order minus horizontals. The existing bounded
+   cell/arrow search, collision, reach, center-view and flow semantics are
+   unchanged.
 4. At the start of forward note repair, before reach/collision/pattern
    positioning, a horizontal-only enforcement pass recuts and, where
-   needed, relocates fast horizontals. The same profile then goes to the
-   later normal hard-direction pass, pattern-flow repair and center-view
-   direction recovery, so later edits cannot reintroduce a violation.
+   needed, relocates fast horizontals. This early pass never drops: a
+   note without a legal candidate keeps its incumbent for now, because
+   its neighborhood has not been positioned yet. The same profile then
+   goes to the later normal hard-direction pass, pattern-flow repair and
+   center-view direction recovery, so later edits cannot reintroduce a
+   violation. The normal hard pass is the only repair-time place a fast
+   horizontal can be dropped, as its existing bounded last resort. Under
+   `v2_hard_direction_policy = "drop"` the early pass is skipped and the
+   normal pass drops fast horizontals directly, like other violations.
 5. Pattern-flow local repair skips horizontal arrows for fast notes, and
    chunk checks reject any edited fast horizontal (defensive: the wave and
    phrase motifs already use vertical or diagonal arrows).
@@ -148,8 +161,23 @@ gates, final residual cleanup, profile wiring/cleanup and the inactive
 Before reporting completion, run the focused tests, the full CPU suite,
 and paired generation on the same five songs at settings 5-8: a
 percentile-`100` control against the percentile-`50` candidate, both on
-current production settings. Require successful decode of all charts,
-clean center/flow/fast-counter/overlap audits, zero final fast-horizontal
-residuals, and note count/NPS within the 3% gate. Report early-pass recuts,
-relocations and drops, copy rejections, final drops and runtime. Commit
-locally; pushing and any playtest installation wait for the player.
+current production settings. Production samples positions and arrows at
+temperature .9 from an unseeded generator, so two production runs are
+independent draws (existing same-setting arms differ by up to about 2%
+per chart). The verification harness, not production code, therefore
+seeds each chart's generator from its song and setting and runs serially,
+and every pair must show identical pre-repair decode counts before the
+gate is read. Require successful decode of all charts, clean
+center/flow/fast-counter/overlap audits, zero final fast-horizontal
+residuals under the frozen profile, and note count/NPS within the 3% gate.
+Report early-pass recuts, relocations and unresolved notes, normal-pass
+fast-horizontal drops, copy rejections, final drops, per-chart recut
+success and runtime; report fast horizontals found by a fresh profile on
+the exported charts as informational drift. Commit locally; pushing and
+any playtest installation wait for the player.
+
+Baseline expectation (read-only probe of the installed AX playtest
+charts, 2026-12-10): at percentile 50 the classifier marks 615 of 1277
+horizontals, 2.62% of all notes; 8 of 20 charts exceed 3% of their notes
+and the worst reaches 7.3%, so the gate is only reachable when most fast
+horizontals are recut rather than dropped.
